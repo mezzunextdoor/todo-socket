@@ -1,0 +1,200 @@
+package client;
+
+import com.formdev.flatlaf.FlatLightLaf;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.Socket;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+public class ToDoClient extends JFrame {
+
+    private String userName;
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    private JPanel userListPanel;
+    private JPanel todoPanel;
+    private JTextField inputField;
+    private JButton addButton;
+    private JLabel dateLabel;
+
+    private Map<String, java.util.List<String>> todoMap = new HashMap<>();
+    private String viewingUser;
+
+    public ToDoClient(String userName, Socket socket) {
+        this.userName = userName;
+        this.socket = socket;
+
+        try {
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "UTF-8"));
+            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "UTF-8"), true);
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+
+        setTitle("공유 ToDo 리스트 - " + userName);
+        setSize(900, 550);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLayout(new BorderLayout());
+
+        initUI();
+        listenServer();
+
+        // 접속한 사용자 조회
+        out.println("REQUEST_USER_LIST");
+    }
+
+    private void initUI() {
+        setLayout(new BorderLayout());
+
+        // 🔹 상단 날짜 + 캘린더 느낌
+        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        topPanel.setBackground(new Color(245, 245, 255));
+        topPanel.setBorder(new EmptyBorder(10, 15, 10, 15));
+        dateLabel = new JLabel(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일")));
+        dateLabel.setFont(new Font("맑은 고딕", Font.BOLD, 16));
+        topPanel.add(dateLabel);
+
+        add(topPanel, BorderLayout.NORTH);
+
+        // 🔹 전체 중앙 패널 (사용자목록 + 투두)
+        JPanel centerPanel = new JPanel(new GridLayout(1, 2, 10, 0));
+        centerPanel.setBorder(new EmptyBorder(10, 15, 10, 15));
+
+        // 🔸 왼쪽: 사용자 목록
+        userListPanel = new JPanel();
+        userListPanel.setLayout(new BoxLayout(userListPanel, BoxLayout.Y_AXIS));
+        userListPanel.setBackground(new Color(250, 250, 255));
+
+        JScrollPane userScroll = new JScrollPane(userListPanel);
+        userScroll.setBorder(BorderFactory.createTitledBorder("사용자 목록"));
+
+        // 🔸 오른쪽: 할 일 목록
+        todoPanel = new JPanel();
+        todoPanel.setLayout(new BoxLayout(todoPanel, BoxLayout.Y_AXIS));
+        todoPanel.setBackground(new Color(250, 250, 250));
+
+        JScrollPane todoScroll = new JScrollPane(todoPanel);
+        todoScroll.setBorder(BorderFactory.createTitledBorder("할 일 목록"));
+
+        centerPanel.add(userScroll);
+        centerPanel.add(todoScroll);
+
+        add(centerPanel, BorderLayout.CENTER);
+
+        // 🔹 하단 입력창 + 추가 버튼
+        JPanel bottomPanel = new JPanel(new BorderLayout());
+        bottomPanel.setBorder(new EmptyBorder(10, 15, 10, 15));
+
+        inputField = new JTextField();
+        inputField.setFont(new Font("맑은 고딕", Font.PLAIN, 14));
+
+        addButton = new JButton("추가");
+        addButton.setFont(new Font("맑은 고딕", Font.BOLD, 14));
+        addButton.setBackground(new Color(120, 150, 255));
+        addButton.setForeground(Color.WHITE);
+
+        addButton.addActionListener(e -> {
+            String task = inputField.getText().trim();
+            if (!task.isEmpty()) {
+                out.println("ADD_TODO:" + task);
+                inputField.setText("");
+            }
+        });
+
+        bottomPanel.add(inputField, BorderLayout.CENTER);
+        bottomPanel.add(addButton, BorderLayout.EAST);
+
+        add(bottomPanel, BorderLayout.SOUTH);
+    }
+
+    private void updateUserList(String[] users) {
+        userListPanel.removeAll();
+
+        for (String user : users) {
+            JButton userBtn = new JButton(user);
+            userBtn.setBackground(new Color(235, 235, 255));
+            userBtn.setFocusPainted(false);
+            userBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+            userBtn.addActionListener(e -> {
+                viewingUser = user;
+                refreshTodoList();
+            });
+
+            userListPanel.add(userBtn);
+            userListPanel.add(Box.createVerticalStrut(8));
+        }
+
+        userListPanel.revalidate();
+        userListPanel.repaint();
+    }
+
+    private void updateTodoList(Map<String, List<String>> newData) {
+        this.todoMap = newData;
+        refreshTodoList();
+    }
+
+    private void refreshTodoList() {
+        todoPanel.removeAll();
+
+        if (viewingUser == null) return;
+
+        java.util.List<String> list = todoMap.getOrDefault(viewingUser, new ArrayList<>());
+        boolean editable = viewingUser.equals(userName);
+
+        for (String task : list) {
+            TodoItemPanel item = new TodoItemPanel(task, editable, this);
+            todoPanel.add(item);
+            todoPanel.add(Box.createVerticalStrut(8));
+        }
+
+        todoPanel.revalidate();
+        todoPanel.repaint();
+    }
+
+    // 서버로 삭제 명령 전송
+    public void deleteTask(String task) {
+        out.println("DELETE_TODO:" + task);
+    }
+
+    private void listenServer() {
+        new Thread(() -> {
+            try {
+                String msg;
+                while ((msg = in.readLine()) != null) {
+                    if (msg.startsWith("USER_LIST:")) {
+                        String[] users = msg.substring(10).split(",");
+                        SwingUtilities.invokeLater(() -> updateUserList(users));
+                    } else if (msg.startsWith("TODO_DATA:")) {
+                        parseTodoData(msg.substring(10));
+                        SwingUtilities.invokeLater(this::refreshTodoList);
+                    }
+                }
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }).start();
+    }
+
+    private void parseTodoData(String data) {
+        String[] entries = data.split(";");
+        Map<String, List<String>> newData = new HashMap<>();
+
+        for (String entry : entries) {
+            String[] parts = entry.split(":");
+            if (parts.length == 2) {
+                newData.put(parts[0], Arrays.asList(parts[1].split(",")));
+            }
+        }
+        this.todoMap = newData;
+    }
+}

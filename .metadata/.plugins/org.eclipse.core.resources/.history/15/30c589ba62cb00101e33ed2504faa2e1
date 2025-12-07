@@ -1,0 +1,59 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+
+public class LoginFrame extends JFrame implements ActionListener {
+    private JTextField nicknameField;
+    private JButton loginButton;
+
+    public LoginFrame() {
+        super("사용자 닉네임 입력");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(350, 180);
+        setLocationRelativeTo(null);
+
+        JPanel mainPanel = new JPanel(new GridBagLayout());
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(10,10,10,10);
+
+        JLabel titleLabel = new JLabel("이름을 입력하세요.");
+        titleLabel.setFont(new Font("Malgun Gothic", Font.BOLD, 16));
+        gbc.gridx = 0; gbc.gridy = 0;
+        gbc.gridwidth = 2;
+        mainPanel.add(titleLabel, gbc);
+
+        nicknameField = new JTextField(15);
+        nicknameField.setFont(new Font("Malgun Gothic", Font.PLAIN, 14));
+        gbc.gridy = 1;
+        gbc.gridwidth = 2;
+        mainPanel.add(nicknameField, gbc);
+
+        loginButton = new JButton("시작하기");
+        loginButton.setFont(new Font("Malgun Gothic", Font.PLAIN, 14));
+        gbc.gridy = 2;
+        gbc.gridwidth = 2;
+        mainPanel.add(loginButton, gbc);
+
+        loginButton.addActionListener(this);
+
+        add(mainPanel);
+        setVisible(true);
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        String nickname = nicknameField.getText().trim();
+        if(!nickname.isEmpty()) {
+            dispose(); // 로그인창 닫기
+            SwingUtilities.invokeLater(() -> new ToDoClient(nickname));
+        } else {
+            JOptionPane.showMessageDialog(this, "닉네임을 입력해주세요.");
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(LoginFrame::new);
+    }
+}

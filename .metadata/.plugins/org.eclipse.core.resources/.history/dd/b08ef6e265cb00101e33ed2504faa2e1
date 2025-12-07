@@ -1,0 +1,75 @@
+package client;
+
+import com.formdev.flatlaf.FlatLightLaf;
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+
+public class LoginFrame extends JFrame {
+    private JTextField userField;
+    private JButton loginBtn;
+
+    public LoginFrame() {
+        super("로그인");
+
+        // ================= UI =================
+        setSize(350, 200);
+        setLayout(new BorderLayout());
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+
+        JPanel panel = new JPanel();
+        panel.setLayout(new GridBagLayout());
+        panel.setBackground(new Color(255, 245, 250));
+        add(panel, BorderLayout.CENTER);
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(10, 10, 10, 10);
+
+        JLabel label = new JLabel("닉네임:");
+        label.setFont(new Font("맑은 고딕", Font.BOLD, 16));
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        panel.add(label, gbc);
+
+        userField = new JTextField(15);
+        gbc.gridx = 1;
+        gbc.gridy = 0;
+        panel.add(userField, gbc);
+
+        loginBtn = new JButton("로그인");
+        loginBtn.setBackground(new Color(180, 220, 240));
+        loginBtn.setFont(new Font("맑은 고딕", Font.BOLD, 14));
+        gbc.gridx = 0;
+        gbc.gridy = 1;
+        gbc.gridwidth = 2;
+        panel.add(loginBtn, gbc);
+
+        setVisible(true);
+
+        // ================= 이벤트 =================
+        loginBtn.addActionListener(e -> login());
+        userField.addActionListener(e -> login());
+    }
+
+    private void login() {
+        String userName = userField.getText().trim();
+        if (!userName.isEmpty()) {
+            // 로그인 성공 시 ToDoClient 실행
+            new ToDoClient("localhost", 9190, userName);
+            dispose(); // 로그인창 닫기
+        } else {
+            JOptionPane.showMessageDialog(this, "닉네임을 입력해주세요!", "오류", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel(new FlatLightLaf());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        SwingUtilities.invokeLater(LoginFrame::new);
+    }
+}

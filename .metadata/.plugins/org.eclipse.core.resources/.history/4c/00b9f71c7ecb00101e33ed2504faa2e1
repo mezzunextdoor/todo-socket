@@ -1,0 +1,200 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.*;
+import java.awt.font.TextAttribute;
+import java.util.Map;
+import java.util.HashMap;
+
+public class TaskItemPanel extends JPanel {
+
+    private String taskId;
+    private String taskText;
+
+    private JCheckBox checkBox;
+    private JLabel taskLabel;
+    private JButton editButton;
+    private JButton deleteButton;
+    private JLabel dragHandle;
+    private JTextField editField;
+
+    private boolean isEditing = false;
+    private OnTaskActionListener listener;
+
+    public TaskItemPanel(String taskId, String text, boolean completed, OnTaskActionListener listener) {
+        this.taskId = taskId;
+        this.taskText = text;
+        this.listener = listener;
+        initComponents(completed);
+    }
+
+    private void initComponents(boolean completed) {
+        setLayout(new FlowLayout(FlowLayout.LEFT, 10, 5)); // 🔹 한 줄로 정렬
+        setPreferredSize(new Dimension(600, 35));         // 🔹 줄 간격 축소
+        setBackground(Color.WHITE);
+        setBorder(new EmptyBorder(3, 5, 3, 5));           // 🔹 최소 여백만
+
+        // 체크박스
+        checkBox = new JCheckBox();
+        checkBox.setSelected(completed);
+        checkBox.addActionListener(e -> {
+            updateTaskAppearance();
+            if (listener != null) {
+                listener.onTaskToggled(taskId, checkBox.isSelected());
+            }
+        });
+
+        // 텍스트 라벨
+        taskLabel = new JLabel(taskText);
+        taskLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
+
+        // 수정 버튼
+        editButton = new JButton("✏");
+        editButton.setMargin(new Insets(0, 4, 0, 4));
+        editButton.setBorderPainted(false);
+        editButton.setBackground(new Color(235, 235, 245));
+
+        // 삭제 버튼
+        deleteButton = new JButton("🗑");
+        deleteButton.setMargin(new Insets(0, 4, 0, 4));
+        deleteButton.setBorderPainted(false);
+        deleteButton.setBackground(new Color(245, 230, 230));
+
+        // 드래그 핸들
+        dragHandle = new JLabel("↕");
+        dragHandle.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        dragHandle.setForeground(Color.GRAY);
+
+        // 🔹 한 줄에 넣기 (FlowLayout이라 add 순서대로 정렬됨)
+        add(checkBox);
+        add(taskLabel);
+        add(editButton);
+        add(deleteButton);
+        add(dragHandle);
+
+        updateTaskAppearance();
+    }
+
+        // 드래그 핸들
+        dragHandle = new JLabel("↕");
+        dragHandle.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        dragHandle.setForeground(new Color(150, 150, 150));
+
+        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        rightPanel.setOpaque(false);
+        rightPanel.add(editButton);
+        rightPanel.add(deleteButton);
+        rightPanel.add(dragHandle);
+
+        add(checkBox, BorderLayout.WEST);
+        add(taskLabel, BorderLayout.CENTER);
+        add(rightPanel, BorderLayout.EAST);
+
+        updateTaskAppearance();
+        addMouseHoverEffect();
+    }
+
+    /** 편집 모드 전환 */
+    private void toggleEditMode() {
+        if (isEditing) return;
+
+        isEditing = true;
+        remove(taskLabel);
+
+        editField = new JTextField(taskText);
+        add(editField, BorderLayout.CENTER);
+
+        revalidate();
+        repaint();
+
+        editField.requestFocus();
+
+        editField.addActionListener(e -> applyEdit());
+        editField.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                applyEdit();
+            }
+        });
+    }
+
+    /** 수정 적용 */
+    private void applyEdit() {
+        if (!isEditing) return;
+
+        String newText = editField.getText().trim();
+        if (!newText.isEmpty()) {
+            taskText = newText;
+            if (listener != null) {
+                listener.onTaskEdited(taskId, newText);
+            }
+        }
+
+        remove(editField);
+        taskLabel = new JLabel(taskText);
+        add(taskLabel, BorderLayout.CENTER);
+
+        isEditing = false;
+        updateTaskAppearance();
+        revalidate();
+        repaint();
+    }
+
+    /** 체크/해제 시 스타일 변경 */
+    private void updateTaskAppearance() {
+        Font baseFont = new Font("SansSerif", Font.PLAIN, 14);
+        if (checkBox.isSelected()) {
+            Map<TextAttribute, Object> attrs = new HashMap<>(baseFont.getAttributes());
+            attrs.put(TextAttribute.STRIKETHROUGH, TextAttribute.STRIKETHROUGH_ON);
+            taskLabel.setFont(baseFont.deriveFont(attrs));
+            taskLabel.setForeground(Color.GRAY);
+        } else {
+            taskLabel.setFont(baseFont);
+            taskLabel.setForeground(Color.BLACK);
+        }
+    }
+
+    /** 마우스 hover 효과 */
+    private void addMouseHoverEffect() {
+        Color hoverColor = new Color(245, 245, 255);
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                setBackground(hoverColor);
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                setBackground(Color.WHITE);
+            }
+        });
+    }
+
+    // ===== Public Methods =====
+
+    public String getTaskId() {
+        return taskId;
+    }
+
+    public void setTaskText(String newText) {
+        this.taskText = newText;
+        taskLabel.setText(newText);
+    }
+
+    public void setCompleted(boolean completed) {
+        checkBox.setSelected(completed);
+        updateTaskAppearance();
+    }
+
+    public void setListener(OnTaskActionListener listener) {
+        this.listener = listener;
+    }
+
+    public interface OnTaskActionListener {
+        void onTaskToggled(String taskId, boolean completed);
+        void onTaskEdited(String taskId, String newText);
+        void onTaskDelete(String taskId);
+    }
+}

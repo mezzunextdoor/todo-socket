@@ -1,0 +1,98 @@
+package client;
+
+import com.formdev.flatlaf.FlatLightLaf;
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.net.Socket;
+
+public class LoginFrame extends JFrame {
+
+    private JTextField txtUserName;
+    private JTextField txtServerIP;
+    private JTextField txtPort;
+
+    public LoginFrame() {
+        setTitle("ToDoMate 로그인");
+        setSize(400, 250);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout());
+
+        JPanel formPanel = new JPanel(new GridBagLayout());
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(5, 5, 5, 5);
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+
+        JLabel lblUser = new JLabel("닉네임");
+        JLabel lblIP = new JLabel("서버 IP");
+        JLabel lblPort = new JLabel("포트");
+
+        txtUserName = new JTextField();
+        txtServerIP = new JTextField("127.0.0.1");
+        txtPort = new JTextField("9190");
+
+        gbc.gridx = 0; gbc.gridy = 0;
+        formPanel.add(lblUser, gbc);
+        gbc.gridx = 1;
+        formPanel.add(txtUserName, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 1;
+        formPanel.add(lblIP, gbc);
+        gbc.gridx = 1;
+        formPanel.add(txtServerIP, gbc);
+
+        gbc.gridx = 0; gbc.gridy = 2;
+        formPanel.add(lblPort, gbc);
+        gbc.gridx = 1;
+        formPanel.add(txtPort, gbc);
+
+        JButton btnLogin = new JButton("로그인");
+        btnLogin.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                doLogin();
+            }
+        });
+
+        add(formPanel, BorderLayout.CENTER);
+        add(btnLogin, BorderLayout.SOUTH);
+    }
+
+    private void doLogin() {
+        String name = txtUserName.getText().trim();
+        String ip = txtServerIP.getText().trim();
+        String portStr = txtPort.getText().trim();
+
+        if (name.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "닉네임을 입력해주세요.", "오류", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        try {
+            int port = Integer.parseInt(portStr);
+            Socket socket = new Socket(ip, port);
+
+            ToDoClient client = new ToDoClient(name, socket);
+            client.setVisible(true);
+            dispose();
+
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            JOptionPane.showMessageDialog(this, "서버 연결 실패: " + ex.getMessage(),
+                    "오류", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    public static void main(String[] args) {
+        // 🔹 FlatLaf 테마 전체 적용
+        try {
+            FlatLightLaf.setup();
+        } catch (Exception ignored) {}
+
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                new LoginFrame().setVisible(true);
+            }
+        });
+    }
+}

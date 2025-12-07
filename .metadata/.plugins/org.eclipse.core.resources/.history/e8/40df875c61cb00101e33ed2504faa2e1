@@ -1,0 +1,80 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+
+import com.formdev.flatlaf.intellijthemes.materialthemeuilite.FlatMaterialLighterIJTheme;
+
+public class LoginFrame extends JFrame implements ActionListener {
+
+    private JTextField nicknameField;
+    private JButton loginButton;
+
+    public LoginFrame() {
+        // FlatLaf + 전역 폰트 크기
+        FlatMaterialLighterIJTheme.setup();
+        UIManager.put("defaultFont", new Font("Malgun Gothic", Font.PLAIN, 16));
+
+        setTitle("로그인 - ToDo 메이트");
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setSize(360, 220);
+        setLocationRelativeTo(null);
+
+        JPanel main = new JPanel(new GridBagLayout());
+        main.setBackground(new Color(245, 242, 255));
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(12, 12, 12, 12);
+
+        JLabel label = new JLabel("닉네임을 입력하세요");
+        label.setFont(new Font("Malgun Gothic", Font.BOLD, 18));
+        label.setForeground(new Color(70, 60, 110));
+        gbc.gridx = 0; gbc.gridy = 0; gbc.gridwidth = 2;
+        main.add(label, gbc);
+
+        nicknameField = new JTextField(16);
+        nicknameField.setFont(new Font("Malgun Gothic", Font.PLAIN, 16));
+        nicknameField.setPreferredSize(new Dimension(220, 36));
+        nicknameField.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(200,190,230), 1),
+                BorderFactory.createEmptyBorder(6,6,6,6)
+        ));
+        gbc.gridy = 1;
+        main.add(nicknameField, gbc);
+
+        loginButton = new JButton("시작하기");
+        loginButton.setPreferredSize(new Dimension(160, 40));
+        loginButton.setFont(new Font("Malgun Gothic", Font.PLAIN, 16));
+        loginButton.putClientProperty("JButton.buttonType", "roundRect");
+        loginButton.setBackground(new Color(220,210,255));
+        loginButton.setForeground(new Color(60,50,80));
+        loginButton.setFocusPainted(false);
+        gbc.gridy = 2;
+        main.add(loginButton, gbc);
+
+        loginButton.addActionListener(this);
+
+        add(main);
+        setVisible(true);
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        String nick = nicknameField.getText().trim();
+        if (nick.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "닉네임을 입력해주세요.", "경고", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        // ToDoClient 실행
+        SwingUtilities.invokeLater(() -> {
+            ToDoClient clientUI = new ToDoClient(nick);
+            clientUI.connectServer(); // connect after nickname set
+        });
+        this.dispose();
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new LoginFrame());
+    }
+}

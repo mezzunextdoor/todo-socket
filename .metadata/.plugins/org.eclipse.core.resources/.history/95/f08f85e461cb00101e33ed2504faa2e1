@@ -1,0 +1,92 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+
+import com.formdev.flatlaf.intellijthemes.materialthemeuilite.FlatMaterialLighterIJTheme;
+
+public class LoginFrame extends JFrame {
+
+    private JTextField nicknameField;
+    private JButton loginButton;
+    private final Color BG_MAIN = new Color(250, 248, 255);
+    private final Color BTN_COLOR = new Color(220, 210, 255);
+    private final Color BTN_TEXT = new Color(70, 60, 90);
+    private final Font TITLE_FONT = new Font("Malgun Gothic", Font.BOLD, 24);
+    private final Font MAIN_FONT = new Font("Malgun Gothic", Font.PLAIN, 14);
+
+    public LoginFrame() {
+        super("투두리스트 로그인");
+
+        FlatMaterialLighterIJTheme.setup();
+
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(400, 200);
+        setLocationRelativeTo(null);
+        getContentPane().setBackground(BG_MAIN);
+        setLayout(new BorderLayout());
+
+        // 타이틀
+        JLabel titleLabel = new JLabel("투두리스트 로그인", SwingConstants.CENTER);
+        titleLabel.setFont(TITLE_FONT);
+        titleLabel.setForeground(new Color(80, 70, 120));
+        titleLabel.setBorder(BorderFactory.createEmptyBorder(20, 0, 20, 0));
+        add(titleLabel, BorderLayout.NORTH);
+
+        // 중앙 입력
+        JPanel centerPanel = new JPanel();
+        centerPanel.setBackground(BG_MAIN);
+        nicknameField = new JTextField(15);
+        nicknameField.setFont(MAIN_FONT);
+        centerPanel.add(new JLabel("닉네임:"));
+        centerPanel.add(nicknameField);
+        add(centerPanel, BorderLayout.CENTER);
+
+        // 로그인 버튼
+        loginButton = new JButton("로그인");
+        loginButton.setBackground(BTN_COLOR);
+        loginButton.setForeground(BTN_TEXT);
+        loginButton.setFont(MAIN_FONT);
+        loginButton.setFocusPainted(false);
+        JPanel southPanel = new JPanel();
+        southPanel.setBackground(BG_MAIN);
+        southPanel.add(loginButton);
+        add(southPanel, BorderLayout.SOUTH);
+
+        // 이벤트
+        loginButton.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                login();
+            }
+        });
+
+        nicknameField.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                login();
+            }
+        });
+
+        setVisible(true);
+    }
+
+    private void login() {
+        String nickname = nicknameField.getText().trim();
+        if (nickname.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "닉네임을 입력해주세요.", "알림", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        dispose();
+        new ToDoClient(nickname);
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                new LoginFrame();
+            }
+        });
+    }
+}

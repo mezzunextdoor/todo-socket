@@ -1,0 +1,159 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.*;
+import java.awt.font.TextAttribute;
+import java.util.HashMap;
+import java.util.Map;
+
+public class TaskItemPanel extends JPanel {
+
+    private String taskId;
+    private String taskText;
+
+    private JCheckBox checkBox;
+    private JLabel taskLabel;
+    private JButton editButton;
+    private JButton deleteButton;
+    private JTextField editField;
+    private boolean isEditing = false;
+
+    private OnTaskActionListener listener;
+
+    public TaskItemPanel(String taskId, String text, boolean completed, OnTaskActionListener listener) {
+        this.taskId = taskId;
+        this.taskText = text;
+        this.listener = listener;
+        initComponents(completed);
+    }
+
+    private void initComponents(boolean completed) {
+
+        // 🔹 BoxLayout: 세로 패널에서 한 줄처럼 표시
+        setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
+        setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));  // 🔹 한 줄 강제
+        setBorder(new EmptyBorder(3, 6, 3, 6));                // 🔹 적당한 패딩
+        setBackground(Color.WHITE);
+
+        checkBox = new JCheckBox();
+        checkBox.setSelected(completed);
+        checkBox.addActionListener(e -> {
+            updateTaskAppearance();
+            if (listener != null) {
+                listener.onTaskToggled(taskId, checkBox.isSelected());
+            }
+        });
+
+        taskLabel = new JLabel(taskText);
+        taskLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
+
+        editButton = new JButton("✏");
+        editButton.setFocusPainted(false);
+        editButton.setPreferredSize(new Dimension(40, 25));
+        editButton.addActionListener(e -> toggleEditMode());
+
+        deleteButton = new JButton("🗑");
+        deleteButton.setFocusPainted(false);
+        deleteButton.setPreferredSize(new Dimension(40, 25));
+        deleteButton.addActionListener(e -> {
+            if (listener != null) {
+                listener.onTaskDelete(taskId);
+            }
+        });
+
+        // 🔹 요소 배치 (간격 포함)
+        add(checkBox);
+        add(Box.createHorizontalStrut(10));
+        add(taskLabel);
+        add(Box.createHorizontalGlue());   // 🔹 오른쪽 버튼들은 오른쪽 정렬됨
+        add(editButton);
+        add(Box.createHorizontalStrut(5));
+        add(deleteButton);
+
+        updateTaskAppearance();
+    }
+
+    /** 수정 모드 전환 */
+    private void toggleEditMode() {
+        if (isEditing) return;
+
+        isEditing = true;
+        remove(taskLabel);
+
+        editField = new JTextField(taskText);
+        editField.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        editField.addActionListener(e -> applyEdit());
+        editField.addFocusListener(new FocusAdapter() {
+            public void focusLost(FocusEvent e) {
+                applyEdit();
+            }
+        });
+
+        add(editField, 1);
+        revalidate();
+        repaint();
+
+        editField.requestFocus();
+    }
+
+    /** 수정 적용 */
+    private void applyEdit() {
+        if (!isEditing) return;
+
+        String newText = editField.getText().trim();
+        if (!newText.isEmpty()) {
+            taskText = newText;
+            if (listener != null) {
+                listener.onTaskEdited(taskId, newText);
+            }
+        }
+
+        remove(editField);
+        taskLabel = new JLabel(taskText);
+        add(taskLabel, 1);
+
+        isEditing = false;
+        updateTaskAppearance();
+        revalidate();
+        repaint();
+    }
+
+    /** 체크 여부에 따라 취소선/색상 적용 */
+    private void updateTaskAppearance() {
+        Font baseFont = new Font("SansSerif", Font.PLAIN, 14);
+
+        if (checkBox.isSelected()) {
+            Map<TextAttribute, Object> attrs = new HashMap<>(baseFont.getAttributes());
+            attrs.put(TextAttribute.STRIKETHROUGH, TextAttribute.STRIKETHROUGH_ON);
+            taskLabel.setFont(baseFont.deriveFont(attrs));
+            taskLabel.setForeground(Color.GRAY);
+        } else {
+            taskLabel.setFont(baseFont);
+            taskLabel.setForeground(Color.BLACK);
+        }
+    }
+
+    public interface OnTaskActionListener {
+        void onTaskToggled(String taskId, boolean completed);
+        void onTaskEdited(String taskId, String newText);
+        void onTaskDelete(String taskId);
+    }
+
+    // ===== MainFrame에서 사용하는 메서드 =====
+
+    public String getTaskId() {
+        return taskId;
+    }
+
+    public void setTaskText(String newText) {
+        this.taskText = newText;
+        taskLabel.setText(newText);
+    }
+
+    public void setCompleted(boolean completed) {
+        checkBox.setSelected(completed);
+        updateTaskAppearance();
+    }
+}

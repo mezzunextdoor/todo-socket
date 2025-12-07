@@ -1,0 +1,376 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.io.*;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.List;
+
+public class ToDoClient extends JFrame {
+
+    private final String userName;
+
+    private final BufferedReader in;
+    private final PrintWriter out;
+
+    // UI 구성 요소
+    private JPanel rootPanel;          // 전체
+    private JPanel todoListPanel;      // 투두 항목들이 들어가는 패널
+    private DefaultListModel<String> userListModel;
+    private JList<String> userList;
+    private JSpinner dateSpinner;
+    private JLabel pageLabel;
+
+    // 데이터
+    // userName -> (dateString -> List<task>)
+    private final Map<String, Map<String, List<String>>> todoMap = new HashMap<>();
+    private String viewingUser;
+    private String viewingDate;    // "yyyy-MM-dd"
+
+    // 페이지네이션
+    private int currentPage = 1;
+    private static final int ITEMS_PER_PAGE = 7;
+
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    public ToDoClient(String userName, Socket socket) throws IOException {
+        this.userName = userName;
+        this.in = new BufferedReader(
+                new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+        this.out = new PrintWriter(
+                new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
+
+        this.viewingUser = userName;
+        this.viewingDate = LocalDate.now().format(DATE_FMT);
+
+        initUI();
+
+        // 서버에 로그인 알림 (프로토콜은 네 서버에 맞게 필요하면 수정)
+        out.println("LOGIN:" + userName);
+
+        // 서버 리스너 시작
+        Thread t = new Thread(this::listenServer, "ServerListener");
+        t.setDaemon(true);
+        t.start();
+
+        // 처음 접속 시 오늘 날짜 투두 요청
+        requestTodoForDate(LocalDate.now());
+    }
+
+    // -------------------- UI 초기화 --------------------
+    private void initUI() {
+        setTitle("ToDoMate - " + userName);
+        setSize(900, 600);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        rootPanel = new JPanel(new BorderLayout(10, 10));
+        rootPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
+        rootPanel.setBackground(new Color(245, 245, 255)); // 아주 연한 파스텔 배경
+        setContentPane(rootPanel);
+
+        // 왼쪽: 사용자 목록 패널
+        rootPanel.add(createUserListPanel(), BorderLayout.WEST);
+
+        // 중앙: 상단(날짜 + 추가) + 가운데(투두 스크롤) + 하단(페이지네이션)
+        JPanel centerPanel = new JPanel(new BorderLayout(10, 10));
+        centerPanel.setOpaque(false);
+        centerPanel.add(createTopBarPanel(), BorderLayout.NORTH);
+        centerPanel.add(createTodoScrollPanel(), BorderLayout.CENTER);
+        centerPanel.add(createPagingPanel(), BorderLayout.SOUTH);
+
+        rootPanel.add(centerPanel, BorderLayout.CENTER);
+    }
+
+    private JPanel createUserListPanel() {
+        JPanel panel = new JPanel(new BorderLayout(5, 5));
+        panel.setOpaque(false);
+        panel.setPreferredSize(new Dimension(180, 0));
+
+        JLabel label = new JLabel("사용자 목록");
+        label.setFont(label.getFont().deriveFont(Font.BOLD, 14f));
+
+        userListModel = new DefaultListModel<>();
+        userList = new JList<>(userListModel);
+        userList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        userList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                String selected = userList.getSelectedValue();
+                if (selected != null) {
+                    viewingUser = selected.trim();
+                    currentPage = 1;
+                    refreshTodoList();
+                }
+            }
+        });
+
+        JScrollPane scroll = new JScrollPane(userList);
+
+        panel.add(label, BorderLayout.NORTH);
+        panel.add(scroll, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel createTopBarPanel() {
+        JPanel top = new JPanel();
+        top.setOpaque(false);
+        top.setLayout(new BoxLayout(top, BoxLayout.X_AXIS));
+
+        JLabel dateTitle = new JLabel("날짜");
+        dateTitle.setFont(dateTitle.getFont().deriveFont(Font.BOLD));
+
+        // 날짜 스피너 (캘린더 역할)
+        SpinnerDateModel dateModel = new SpinnerDateModel(
+                Date.from(LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()),
+                null, null, Calendar.DAY_OF_MONTH);
+        dateSpinner = new JSpinner(dateModel);
+        JSpinner.DateEditor editor = new JSpinner.DateEditor(dateSpinner, "yyyy-MM-dd");
+        dateSpinner.setEditor(editor);
+
+        JButton dateApplyBtn = new JButton("변경");
+        dateApplyBtn.addActionListener(e -> {
+            Date d = (Date) dateSpinner.getValue();
+            LocalDate ld = d.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+            viewingDate = ld.format(DATE_FMT);
+            currentPage = 1;
+            requestTodoForDate(ld);
+        });
+
+        top.add(dateTitle);
+        top.add(Box.createHorizontalStrut(5));
+        top.add(dateSpinner);
+        top.add(Box.createHorizontalStrut(5));
+        top.add(dateApplyBtn);
+        top.add(Box.createHorizontalGlue());
+
+        // 새로운 할 일 추가 영역
+        JTextField addField = new JTextField(20);
+        JButton addBtn = new JButton("추가");
+        addBtn.addActionListener(e -> {
+            String text = addField.getText().trim();
+            if (!text.isEmpty()) {
+                addTaskToServer(text);
+                addField.setText("");
+            }
+        });
+
+        top.add(new JLabel("새 할 일: "));
+        top.add(addField);
+        top.add(Box.createHorizontalStrut(5));
+        top.add(addBtn);
+
+        return top;
+    }
+
+    private JScrollPane createTodoScrollPanel() {
+        todoListPanel = new JPanel();
+        todoListPanel.setLayout(new BoxLayout(todoListPanel, BoxLayout.Y_AXIS));
+        todoListPanel.setOpaque(false);
+
+        JScrollPane scrollPane = new JScrollPane(todoListPanel);
+        scrollPane.getViewport().setOpaque(false);
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+        return scrollPane;
+    }
+
+    private JPanel createPagingPanel() {
+        JPanel pagingPanel = new JPanel();
+        pagingPanel.setOpaque(false);
+
+        JButton prevBtn = new JButton("이전");
+        JButton nextBtn = new JButton("다음");
+        pageLabel = new JLabel("1 / 1 페이지");
+
+        prevBtn.addActionListener(e -> {
+            if (currentPage > 1) {
+                currentPage--;
+                refreshTodoList();
+            }
+        });
+        nextBtn.addActionListener(e -> {
+            int totalPages = getTotalPagesForCurrent();
+            if (currentPage < totalPages) {
+                currentPage++;
+                refreshTodoList();
+            }
+        });
+
+        pagingPanel.add(prevBtn);
+        pagingPanel.add(pageLabel);
+        pagingPanel.add(nextBtn);
+
+        return pagingPanel;
+    }
+
+    // -------------------- 서버 통신 --------------------
+
+    private void listenServer() {
+        try {
+            String msg;
+            while ((msg = in.readLine()) != null) {
+                final String line = msg;
+                SwingUtilities.invokeLater(() -> processServerMessage(line));
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+            SwingUtilities.invokeLater(() ->
+                    JOptionPane.showMessageDialog(this,
+                            "서버와의 연결이 끊어졌습니다.",
+                            "연결 종료", JOptionPane.WARNING_MESSAGE));
+        }
+    }
+
+    private void processServerMessage(String msg) {
+        // 예: USER_LIST:aaa,bbb,ccc
+        if (msg.startsWith("USER_LIST:")) {
+            String body = msg.substring("USER_LIST:".length());
+            String[] users = body.split(",");
+            updateUserList(users);
+        }
+        // 예: TODO_LIST:user|yyyy-MM-dd|task1;;task2;;task3
+        else if (msg.startsWith("TODO_LIST:")) {
+            handleTodoMessage(msg.substring("TODO_LIST:".length()));
+        }
+        // 예: TODO_UPDATE (단순 갱신 신호)
+        else if (msg.equals("TODO_UPDATE")) {
+            refreshTodoList();
+        }
+        // 필요하면 다른 프로토콜도 여기에 추가
+    }
+
+    private void handleTodoMessage(String body) {
+        // 형식 가정: user|date|task1;;task2;;task3
+        String[] parts = body.split("\\|", 3);
+        if (parts.length < 3) return;
+
+        String user = parts[0];
+        String date = parts[1];
+        String tasksPart = parts[2];
+
+        Map<String, List<String>> dateMap =
+                todoMap.computeIfAbsent(user, k -> new HashMap<>());
+
+        List<String> list = new ArrayList<>();
+        if (!tasksPart.isEmpty()) {
+            String[] tasks = tasksPart.split(";;");
+            for (String t : tasks) {
+                String trimmed = t.trim();
+                if (!trimmed.isEmpty()) list.add(trimmed);
+            }
+        }
+        dateMap.put(date, list);
+
+        if (user.equals(viewingUser) && date.equals(viewingDate)) {
+            currentPage = 1;
+            refreshTodoList();
+        }
+    }
+
+    private void requestTodoForDate(LocalDate date) {
+        String d = date.format(DATE_FMT);
+        viewingDate = d;
+        // 네 서버 프로토콜에 맞게 수정해서 사용
+        out.println("GET_TODO:" + d);
+    }
+
+    private void addTaskToServer(String taskText) {
+        // 네 서버 프로토콜에 맞게 수정해서 사용
+        // 예: ADD_TODO:user|date|내용
+        out.println("ADD_TODO:" + userName + "|" + viewingDate + "|" + taskText);
+    }
+
+    public void deleteTask(String taskText) {
+        // 네 서버 프로토콜에 맞게 수정해서 사용
+        out.println("DELETE_TODO:" + viewingUser + "|" + viewingDate + "|" + taskText);
+    }
+
+    // -------------------- UI 갱신 로직 --------------------
+
+    private int getTotalPagesForCurrent() {
+        Map<String, List<String>> dateMap = todoMap.get(viewingUser);
+        if (dateMap == null) return 1;
+        List<String> list = dateMap.get(viewingDate);
+        if (list == null || list.isEmpty()) return 1;
+
+        int totalItems = list.size();
+        int pages = totalItems / ITEMS_PER_PAGE;
+        if (totalItems % ITEMS_PER_PAGE != 0) pages++;
+        return Math.max(pages, 1);
+    }
+
+    private void refreshTodoList() {
+        if (todoListPanel == null) return;
+
+        todoListPanel.removeAll();
+
+        Map<String, List<String>> dateMap = todoMap.get(viewingUser);
+        List<String> all = null;
+        if (dateMap != null) {
+            all = dateMap.get(viewingDate);
+        }
+        if (all == null) all = new ArrayList<>();
+
+        int totalPages = getTotalPagesForCurrent();
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        int start = (currentPage - 1) * ITEMS_PER_PAGE;
+        int end = Math.min(start + ITEMS_PER_PAGE, all.size());
+
+        boolean editable = viewingUser.equals(userName);
+
+        for (int i = start; i < end; i++) {
+            String task = all.get(i);
+            TodoItemPanel itemPanel = new TodoItemPanel(task, editable, this);
+            itemPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            todoListPanel.add(itemPanel);
+            todoListPanel.add(Box.createVerticalStrut(4));
+        }
+
+        if (all.isEmpty()) {
+            JLabel empty = new JLabel("등록된 할 일이 없습니다.");
+            empty.setFont(empty.getFont().deriveFont(Font.ITALIC));
+            empty.setAlignmentX(Component.LEFT_ALIGNMENT);
+            todoListPanel.add(empty);
+        }
+
+        pageLabel.setText(currentPage + " / " + totalPages + " 페이지");
+
+        todoListPanel.revalidate();
+        todoListPanel.repaint();
+    }
+
+    private void updateUserList(String[] users) {
+        userListModel.clear();
+        for (String u : users) {
+            String trimmed = u.trim();
+            if (!trimmed.isEmpty()) {
+                userListModel.addElement(trimmed);
+            }
+        }
+
+        // 현재 로그인한 유저를 기본 선택
+        if (!userListModel.isEmpty()) {
+            int index = -1;
+            for (int i = 0; i < userListModel.size(); i++) {
+                if (userListModel.get(i).equals(userName)) {
+                    index = i;
+                    break;
+                }
+            }
+            if (index >= 0) {
+                userList.setSelectedIndex(index);
+            } else {
+                userList.setSelectedIndex(0);
+                viewingUser = userListModel.get(0);
+            }
+        }
+
+        refreshTodoList();
+    }
+}

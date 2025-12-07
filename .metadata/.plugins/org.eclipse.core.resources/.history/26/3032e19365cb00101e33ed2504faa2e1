@@ -1,0 +1,128 @@
+package client;
+
+import com.formdev.flatlaf.FlatLightLaf;
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.*;
+import java.time.LocalDate;
+import java.util.*;
+
+public class ToDoClient extends JFrame {
+    private JPanel mainPanel;
+    private JPanel userPanel;
+    private JTextField inputField;
+    private JButton addBtn;
+    private JComboBox<String> dateCombo;
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+    private String userName;
+    private String currentDate;
+
+    public ToDoClient(String host, int port, String userName) {
+        super("투두 클라이언트");
+        this.userName = userName;
+        currentDate = LocalDate.now().toString();
+
+        // ================= UI =================
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setSize(700, 500);
+        setLayout(new BorderLayout());
+
+        // 유저 패널
+        userPanel = new JPanel();
+        userPanel.setLayout(new BoxLayout(userPanel, BoxLayout.Y_AXIS));
+        userPanel.setBackground(new Color(245, 255, 250));
+        add(new JScrollPane(userPanel), BorderLayout.WEST);
+
+        // mainPanel
+        mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+        mainPanel.setBackground(new Color(255, 250, 240));
+        add(new JScrollPane(mainPanel), BorderLayout.CENTER);
+
+        // 입력 하단
+        JPanel inputPanel = new JPanel();
+        inputPanel.setBackground(new Color(230, 245, 255));
+        inputPanel.setLayout(new FlowLayout(FlowLayout.LEFT));
+        inputField = new JTextField(25);
+        addBtn = new JButton("추가");
+        inputPanel.add(inputField);
+        inputPanel.add(addBtn);
+        add(inputPanel, BorderLayout.SOUTH);
+
+        setVisible(true);
+
+        // ================= 서버 연결 =================
+        try {
+            socket = new Socket(host, port);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
+
+            out.println("USER:" + userName);
+
+            Thread reader = new Thread(this::listenServer);
+            reader.start();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+
+        addBtn.addActionListener(e -> {
+            String text = inputField.getText().trim();
+            if (!text.isEmpty()) {
+                send("ADD:" + currentDate + ";" + text);
+                inputField.setText("");
+            }
+        });
+    }
+
+    private void listenServer() {
+        String msg;
+        try {
+            while ((msg = in.readLine()) != null) {
+                if (msg.startsWith("USER_LIST:")) {
+                    SwingUtilities.invokeLater(() -> updateUserList(msg.substring(10).split(",")));
+                } else if (msg.equals("TODO_UPDATE")) {
+                    SwingUtilities.invokeLater(this::updateTodoList);
+                }
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void updateUserList(String[] users) {
+        userPanel.removeAll();
+        for (String u : users) {
+            JButton userBtn = new JButton(u);
+            userBtn.addActionListener(e -> {
+                currentDate = LocalDate.now().toString();
+                updateTodoList();
+            });
+            userPanel.add(userBtn);
+        }
+        userPanel.revalidate();
+        userPanel.repaint();
+    }
+
+    private void updateTodoList() {
+        mainPanel.removeAll();
+        // 서버에서 할 일 목록 받아오는 코드 필요 (예제 생략)
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
+
+    private void send(String msg) {
+        out.println(msg);
+    }
+
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel(new FlatLightLaf());
+        } catch (Exception e) { e.printStackTrace(); }
+
+        new ToDoClient("localhost", 9190, JOptionPane.showInputDialog("닉네임 입력"));
+    }
+}

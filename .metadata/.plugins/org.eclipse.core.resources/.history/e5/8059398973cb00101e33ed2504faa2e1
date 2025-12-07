@@ -1,0 +1,58 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+
+public class TodoItemPanel extends JPanel {
+
+    private JCheckBox checkBox;
+    private JButton deleteBtn;
+    private String content; // 🔹 final 문제 방지 (클래스 필드로 변경)
+    private ToDoClient parent;
+
+    public TodoItemPanel(String content, boolean editable, ToDoClient parent) {
+        this.parent = parent;
+        this.content = content;
+
+        setLayout(new BorderLayout());
+        setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        setBackground(new Color(250, 250, 250));
+
+        // 🔹 카드 느낌의 패널 디자인
+        setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(200, 200, 200), 1, true),
+                BorderFactory.createEmptyBorder(10, 10, 10, 10)
+        ));
+
+        // 🔹 체크박스
+        checkBox = new JCheckBox(content);
+        checkBox.setFont(new Font("맑은 고딕", Font.PLAIN, 13));
+        checkBox.setOpaque(false);
+
+        // 🔹 삭제 버튼
+        deleteBtn = new JButton("삭제");
+        deleteBtn.setFont(new Font("맑은 고딕", Font.PLAIN, 12));
+        deleteBtn.setFocusPainted(false);
+        deleteBtn.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+        deleteBtn.setBackground(new Color(255, 130, 130));
+        deleteBtn.setForeground(Color.WHITE);
+        deleteBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+        deleteBtn.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                parent.deleteTask(TodoItemPanel.this.content);
+            }
+        });
+
+        // 🔹 수정 불가능한 경우 버튼 숨김
+        if (!editable) {
+            deleteBtn.setVisible(false);
+        }
+
+        add(checkBox, BorderLayout.CENTER);
+        add(deleteBtn, BorderLayout.EAST);
+    }
+}

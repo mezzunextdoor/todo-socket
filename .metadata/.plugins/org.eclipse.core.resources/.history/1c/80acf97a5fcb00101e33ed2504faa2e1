@@ -1,0 +1,135 @@
+package server;
+
+import java.io.*;
+import java.net.*;
+import java.time.LocalDate;
+import java.util.*;
+
+public class Server {
+
+    private static final int PORT = 9190;
+
+    // 🔹 날짜별로 할 일을 저장하는 HashMap
+    private static Map<String, List<String>> todoData = 
+        Collections.synchronizedMap(new HashMap<>());
+
+    private static List<ClientHandler> clientList = 
+        Collections.synchronizedList(new ArrayList<>());
+
+    public static void main(String[] args) {
+        System.out.println("🖥 To-Do 서버 시작 (PORT: " + PORT + ")");
+        
+        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
+            while (true) {
+                Socket socket = serverSocket.accept();
+                System.out.println("✨ 새 클라이언트 접속: " + socket.getInetAddress());
+
+                ClientHandler handler = new ClientHandler(socket);
+                clientList.add(handler);
+                handler.start();
+            }
+        } catch (IOException e) {
+            System.out.println("💥 서버 오류: " + e.getMessage());
+        }
+    }
+
+    // =========================== ClientHandler ===========================
+    static class ClientHandler extends Thread {
+        private Socket socket;
+        private BufferedReader in;
+        private PrintWriter out;
+        private String userName = "Anonymous";
+        private String currentDate = LocalDate.now().toString(); // 기본 오늘 날짜
+
+        public ClientHandler(Socket socket) {
+            this.socket = socket;
+            try {
+                in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                out = new PrintWriter(socket.getOutputStream(), true);
+            } catch (IOException e) {
+                System.out.println("❌ 입출력 스트림 생성 실패: " + e.getMessage());
+            }
+        }
+
+        @Override
+        public void run() {
+            try {
+                out.println("INFO: 서버 연결 성공!");
+                sendTodoList(); // 현재 날짜 기준 목록 전송
+
+                String msg;
+                while ((msg = in.readLine()) != null) {
+                    System.out.println("📩 수신: " + msg);
+                    processCommand(msg);
+                    broadcastTodoList(); // 변경된 목록 전체에 전송
+                }
+
+            } catch (IOException e) {
+                System.out.println("⚠ 클라이언트 연결 종료");
+            } finally {
+                try {
+                    socket.close();
+                    clientList.remove(this);
+                } catch (IOException ignored) {}
+            }
+        }
+
+        // ===================== 명령어 처리 =====================
+        private void processCommand(String msg) {
+            if (msg.startsWith("USER:")) {
+                userName = msg.substring(5).trim();
+                System.out.println("👤 사용자 로그인: " + userName);
+            }
+            else if (msg.startsWith("LIST_BY_DATE:")) {
+                currentDate = msg.substring("LIST_BY_DATE:".length()).trim();
+                System.out.println("📅 날짜 변경: " + currentDate);
+                sendTodoList();
+            }
+            else if (msg.startsWith("ADD:")) {
+                String task = msg.substring(4).trim();
+                todoData.putIfAbsent(currentDate, new ArrayList<>());
+                todoData.get(currentDate).add("[ ] " + task);
+                System.out.println("🆕 [" + userName + "] 추가: " + task);
+            }
+            else if (msg.startsWith("DEL:")) {
+                String task = msg.substring(4).trim();
+                List<String> list = todoData.get(currentDate);
+                if (list != null) {
+                    list.removeIf(t -> t.contains(task));
+                }
+                System.out.println("🗑️ [" + userName + "] 삭제: " + task);
+            }
+            else if (msg.startsWith("DONE:")) {
+                String task = msg.substring(5).trim();
+                List<String> list = todoData.get(currentDate);
+                if (list != null) {
+                    for (int i = 0; i < list.size(); i++) {
+                        if (list.get(i).contains(task)) {
+                            if (list.get(i).startsWith("[x]"))
+                                list.set(i, list.get(i).replace("[x]", "[ ]"));
+                            else
+                                list.set(i, list.get(i).replace("[ ]", "[x]"));
+                        }
+                    }
+                }
+                System.out.println("✔ [" + userName + "] 완료 토글: " + task);
+            }
+        }
+
+        // =================== 목록 전송 ===================
+        private void sendTodoList() {
+            List<String> list = todoData.getOrDefault(currentDate, new ArrayList<>());
+            out.println("LIST_BY_DATE:" + String.join(",", list));
+        }
+
+        private void broadcastTodoList() {
+            List<String> list = todoData.getOrDefault(currentDate, new ArrayList<>());
+            synchronized (clientList) {
+                for (ClientHandler client : clientList) {
+                    client.out.println("LIST_BY_DATE:" + String.join(",", list));
+                }
+            }
+        }
+    }
+}
+

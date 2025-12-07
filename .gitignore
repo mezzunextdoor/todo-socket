@@ -1,0 +1,18 @@
+# Eclipse project metadata
+.classpath
+.project
+.settings/
+
+# Build output
+bin/
+target/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# VSCode settings
+.vscode/

@@ -1,0 +1,31 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+
+public class TodoItemPanel extends JPanel {
+    public JCheckBox checkBox;
+    public JButton delBtn;
+    public JButton editBtn;
+    public String taskText;
+
+    public TodoItemPanel(String taskText, ActionListener delAction, ActionListener editAction, ItemListener checkAction) {
+        this.taskText = taskText;
+        setLayout(new FlowLayout(FlowLayout.LEFT));
+        setBackground(new Color(255, 245, 230));
+
+        checkBox = new JCheckBox(taskText, taskText.startsWith("[x]"));
+        checkBox.addItemListener(checkAction);
+
+        delBtn = new JButton("삭제");
+        delBtn.addActionListener(delAction);
+
+        editBtn = new JButton("수정");
+        editBtn.addActionListener(editAction);
+
+        add(checkBox);
+        add(editBtn);
+        add(delBtn);
+    }
+}

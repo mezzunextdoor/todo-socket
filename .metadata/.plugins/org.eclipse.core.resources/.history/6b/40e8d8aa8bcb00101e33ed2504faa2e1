@@ -1,0 +1,151 @@
+package client;
+
+import com.formdev.flatlaf.FlatClientProperties;
+import javax.swing.*;
+import java.awt.*;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.DayOfWeek;
+
+public class CalendarPopup extends JDialog {
+
+    private YearMonth currentMonth;
+    private JLabel titleLabel;
+    private JPanel calendarPanel;
+
+    public interface OnDateSelectedListener {
+        void onDateSelected(LocalDate date);
+    }
+
+    public CalendarPopup(JFrame parent, OnDateSelectedListener listener) {
+        super(parent, "📅 날짜 선택", true);
+        this.currentMonth = YearMonth.now();
+
+        setSize(420, 420);
+        setLocationRelativeTo(parent);
+        setLayout(new BorderLayout(10, 10));
+        getContentPane().setBackground(new Color(250, 248, 255));
+
+        add(createHeaderPanel(), BorderLayout.NORTH);
+        add(createCalendarPanel(listener), BorderLayout.CENTER);
+        add(createBottomPanel(), BorderLayout.SOUTH);
+    }
+
+    /** 🔹 상단 헤더 (월/년도 + 이전/다음 버튼) */
+    private JPanel createHeaderPanel() {
+        JPanel header = new JPanel(new BorderLayout());
+        header.setBackground(new Color(245, 242, 255));
+        header.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        // ◀ 이전달 버튼
+        JButton prevButton = new JButton("◀");
+        styleNavButton(prevButton);
+        prevButton.addActionListener(e -> moveMonth(-1));
+
+        // ▶ 다음달 버튼
+        JButton nextButton = new JButton("▶");
+        styleNavButton(nextButton);
+        nextButton.addActionListener(e -> moveMonth(1));
+
+        // 📅 현재 년/월 표시
+        titleLabel = new JLabel(getMonthTitle(), SwingConstants.CENTER);
+        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 18));
+        titleLabel.setForeground(new Color(60, 50, 120));
+
+        header.add(prevButton, BorderLayout.WEST);
+        header.add(titleLabel, BorderLayout.CENTER);
+        header.add(nextButton, BorderLayout.EAST);
+
+        return header;
+    }
+
+    /** 🔹 달력 생성 패널 */
+    private JPanel createCalendarPanel(OnDateSelectedListener listener) {
+        if (calendarPanel != null) remove(calendarPanel);
+
+        calendarPanel = new JPanel(new GridLayout(0, 7, 6, 6));
+        calendarPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        calendarPanel.setBackground(Color.WHITE);
+
+        // 요일 표시
+        String[] days = {"월", "화", "수", "목", "금", "토", "일"};
+        for (String d : days) {
+            JLabel label = new JLabel(d, SwingConstants.CENTER);
+            label.setOpaque(true);
+            label.setBackground(new Color(230, 225, 255));
+            label.setFont(new Font("SansSerif", Font.BOLD, 13));
+            label.setForeground(d.equals("토") || d.equals("일") ? Color.RED : Color.BLACK);
+            calendarPanel.add(label);
+        }
+
+        // 빈칸 채우기
+        LocalDate first = currentMonth.atDay(1);
+        int startDay = first.getDayOfWeek().getValue();
+        for (int i = 1; i < startDay; i++) {
+            calendarPanel.add(new JLabel(""));
+        }
+
+        // 날짜 버튼
+        int lastDay = currentMonth.lengthOfMonth();
+        for (int day = 1; day <= lastDay; day++) {
+            LocalDate date = currentMonth.atDay(day);
+
+            JButton btn = new JButton(String.valueOf(day));
+            styleDayButton(btn);
+
+            btn.addActionListener(e -> {
+                listener.onDateSelected(date); // 날짜만 전달
+                dispose();
+            });
+
+            calendarPanel.add(btn);
+        }
+
+        add(calendarPanel, BorderLayout.CENTER);
+        revalidate();
+        repaint();
+
+        return calendarPanel;
+    }
+
+    /** 🔹 아래 닫기 버튼 패널 */
+    private JPanel createBottomPanel() {
+        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
+        bottom.setBackground(new Color(245, 242, 255));
+
+        JButton closeBtn = new JButton("닫기");
+        styleNavButton(closeBtn);
+        closeBtn.setText("닫기");
+        closeBtn.addActionListener(e -> dispose());
+
+        bottom.add(closeBtn);
+        return bottom;
+    }
+
+    /** 🔹 이전/다음 버튼 스타일 */
+    private void styleNavButton(JButton btn) {
+        btn.putClientProperty("JButton.buttonType", "roundRect");
+        btn.setPreferredSize(new Dimension(60, 32));
+        btn.setFocusPainted(false);
+        btn.setBackground(new Color(210, 200, 245));
+    }
+
+    /** 🔹 날짜 버튼 예쁘게 */
+    private void styleDayButton(JButton btn) {
+        btn.putClientProperty("JButton.buttonType", "roundRect");
+        btn.setBackground(Color.WHITE);
+        btn.setFocusPainted(false);
+        btn.setFont(new Font("SansSerif", Font.PLAIN, 13));
+    }
+
+    /** 🔹 월 이동 후 달력 갱신 */
+    private void moveMonth(int amount) {
+        currentMonth = currentMonth.plusMonths(amount);
+        titleLabel.setText(getMonthTitle());
+        createCalendarPanel(date -> {}); // 기존 listener는 MainFrame에서 전달됨
+    }
+
+    private String getMonthTitle() {
+        return currentMonth.getYear() + "년 " + currentMonth.getMonthValue() + "월";
+    }
+}

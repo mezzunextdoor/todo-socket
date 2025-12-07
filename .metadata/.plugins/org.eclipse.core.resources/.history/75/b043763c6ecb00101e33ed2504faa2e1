@@ -1,0 +1,55 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+
+public class TodoItemPanel extends JPanel {
+
+    private final String taskText;
+
+    public TodoItemPanel(String taskText, boolean editable, ToDoClient parent) {
+        this.taskText = taskText;
+
+        setLayout(new BorderLayout(8, 0));
+        setBorder(new EmptyBorder(6, 10, 6, 10));
+        setOpaque(true);
+        setBackground(new Color(255, 255, 255, 220)); // 살짝 흰 카드
+
+        JCheckBox checkBox = new JCheckBox();
+        checkBox.setOpaque(false);
+
+        JLabel taskLabel = new JLabel(taskText);
+        taskLabel.setFont(taskLabel.getFont().deriveFont(13f));
+
+        JButton deleteBtn = new JButton("삭제");
+        deleteBtn.setMargin(new Insets(3, 8, 3, 8));
+
+        if (!editable) {
+            // 다른 사용자 목록일 때는 수정/삭제 불가
+            deleteBtn.setEnabled(false);
+            checkBox.setEnabled(false);
+        }
+
+        // 삭제 버튼만 동작하게
+        deleteBtn.addActionListener(e -> {
+            int result = JOptionPane.showConfirmDialog(
+                    this,
+                    "삭제할까요?",
+                    "확인",
+                    JOptionPane.YES_NO_OPTION
+            );
+            if (result == JOptionPane.YES_OPTION) {
+                parent.deleteTask(taskText);
+            }
+        });
+
+        add(checkBox, BorderLayout.WEST);
+        add(taskLabel, BorderLayout.CENTER);
+        add(deleteBtn, BorderLayout.EAST);
+    }
+
+    public String getTaskText() {
+        return taskText;
+    }
+}

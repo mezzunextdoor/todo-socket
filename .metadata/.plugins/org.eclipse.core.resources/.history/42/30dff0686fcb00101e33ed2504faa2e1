@@ -1,0 +1,204 @@
+package client;
+
+import com.formdev.flatlaf.FlatLightLaf;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.Socket;
+import java.time.LocalDate;
+import java.util.*;
+
+public class ToDoClient extends JFrame {
+
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    private String userName;
+    private String viewingUser;
+
+    private JPanel mainPanel;     
+    private JPanel userListPanel; 
+    private JTextField inputField;
+
+    private JLabel dateLabel;
+    private LocalDate selectedDate = LocalDate.now();
+
+    private Map<String, java.util.List<String>> todoMap = new HashMap<>();
+    private java.util.List<String> userList = new ArrayList<>();
+
+    private boolean uiReady = false;  // UI 로딩 완료 플래그
+
+    public ToDoClient(String userName) {
+
+        this.userName = userName;
+        this.viewingUser = userName;
+
+        connectServer();
+        initUI();
+
+        uiReady = true;
+    }
+
+    private void connectServer() {
+        try {
+            socket = new Socket("localhost", 9190);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
+
+            out.println("USER:" + userName);
+
+            new Thread(this::listenServer).start();
+
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "서버 연결 실패");
+            System.exit(0);
+        }
+    }
+
+    private void initUI() {
+        try {
+            UIManager.setLookAndFeel(new FlatLightLaf());
+        } catch (Exception ignored) {}
+
+        setTitle("To-Do Mate");
+        setSize(700, 600);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+
+        setLayout(new BorderLayout());
+
+        JPanel topPanel = new JPanel(new BorderLayout());
+        topPanel.setBackground(new Color(245, 245, 255));
+        topPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
+
+        dateLabel = new JLabel("📅 " + selectedDate.toString());
+        dateLabel.setFont(new Font("맑은 고딕", Font.BOLD, 16));
+
+        JButton calendarBtn = new JButton("날짜 변경");
+        calendarBtn.addActionListener(e -> changeDate());
+
+        JPanel datePanel = new JPanel();
+        datePanel.add(dateLabel);
+        datePanel.add(calendarBtn);
+
+        topPanel.add(datePanel, BorderLayout.WEST);
+
+        JPanel centerPanel = new JPanel(new BorderLayout());
+        centerPanel.setBorder(new EmptyBorder(5, 10, 10, 10));
+
+        userListPanel = new JPanel();
+        userListPanel.setLayout(new BoxLayout(userListPanel, BoxLayout.Y_AXIS));
+        userListPanel.setBackground(Color.WHITE);
+
+        JScrollPane userScroll = new JScrollPane(userListPanel);
+        userScroll.setPreferredSize(new Dimension(180, 600));
+        centerPanel.add(userScroll, BorderLayout.WEST);
+
+        mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+        mainPanel.setBackground(Color.WHITE);
+
+        JScrollPane todoScroll = new JScrollPane(mainPanel);
+        centerPanel.add(todoScroll, BorderLayout.CENTER);
+
+        JPanel bottomPanel = new JPanel(new BorderLayout());
+        bottomPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
+
+        inputField = new JTextField();
+        JButton addBtn = new JButton("추가");
+        addBtn.addActionListener(e -> addTask());
+
+        bottomPanel.add(inputField, BorderLayout.CENTER);
+        bottomPanel.add(addBtn, BorderLayout.EAST);
+
+        add(topPanel, BorderLayout.NORTH);
+        add(centerPanel, BorderLayout.CENTER);
+        add(bottomPanel, BorderLayout.SOUTH);
+
+        setVisible(true);
+    }
+
+    private void changeDate() {
+        JOptionPane.showMessageDialog(this, "📆 달력 기능은 추가 구현 가능 (현재 날짜 유지)");
+    }
+
+    private void addTask() {
+        String task = inputField.getText().trim();
+        if (!task.isEmpty()) {
+            send("ADD:", task);
+            inputField.setText("");
+        }
+    }
+
+    private void send(String cmd, String msg) {
+        out.println(cmd + msg);
+    }
+
+    private void listenServer() {
+        try {
+            String msg;
+            while ((msg = in.readLine()) != null) {
+                if (msg.startsWith("USER_LIST:")) {
+                    String[] names = msg.substring(10).split(",");
+                    SwingUtilities.invokeLater(() -> updateUserList(names));
+                } else if (msg.startsWith("LIST_BY_DATE:")) {
+                    String[] tasks = msg.substring(13).split(",");
+                    todoMap.put(viewingUser, Arrays.asList(tasks));
+                    SwingUtilities.invokeLater(this::updateTodoList);
+                }
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void updateUserList(String[] names) {
+        userListPanel.removeAll();
+
+        for (String name : names) {
+            JButton userBtn = new JButton("👤 " + name);
+            userBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
+            userBtn.addActionListener(e -> {
+                viewingUser = name;
+                updateTodoList();
+            });
+            userListPanel.add(userBtn);
+            userListPanel.add(Box.createVerticalStrut(8));
+        }
+        userListPanel.revalidate();
+        userListPanel.repaint();
+    }
+
+    private void updateTodoList() {
+        if (!uiReady || mainPanel == null) return;
+
+        mainPanel.removeAll();
+
+        java.util.List<String> tasks = todoMap.getOrDefault(viewingUser, new ArrayList<>());
+        boolean editable = viewingUser.equals(userName);
+
+        for (String task : tasks) {
+            TodoItemPanel itemPanel = new TodoItemPanel(task, editable, this);
+            mainPanel.add(itemPanel);
+            mainPanel.add(Box.createVerticalStrut(5));
+        }
+
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
+
+    public void deleteTask(String content) {
+        send("DEL:", content);
+    }
+
+    public void toggleDone(String content) {
+        send("DONE:", content);
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new ToDoClient("User1").setVisible(true));
+    }
+}

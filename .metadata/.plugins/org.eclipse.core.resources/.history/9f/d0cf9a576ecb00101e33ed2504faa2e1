@@ -1,0 +1,50 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+
+public class TodoItemPanel extends JPanel {
+
+    private JCheckBox checkBox;
+    private JButton delBtn;
+
+    public TodoItemPanel(String task, boolean editable, ToDoClient client) {
+        setLayout(new BorderLayout());
+        setBorder(new EmptyBorder(5, 10, 5, 10));
+        setBackground(new Color(250, 250, 255)); // 파스텔톤
+
+        // ⚠ 안전하게 파싱 (task가 비정상 문자열이어도 오류 안남)
+        boolean isDone = false;
+        String content = task;
+
+        if (task != null && task.length() >= 4) {
+            isDone = task.startsWith("[x]");
+            content = task.substring(3).trim(); // "[ ] 할일" 또는 "[x] 할일"에서 내용만 추출
+        }
+
+        // 체크박스 생성
+        checkBox = new JCheckBox(content, isDone);
+        checkBox.setEnabled(editable);
+        checkBox.setOpaque(false); // 배경색 투명
+        checkBox.setFont(new Font("SansSerif", Font.PLAIN, 14));
+
+        // 삭제 버튼
+        delBtn = new JButton("삭제");
+        delBtn.setEnabled(editable);
+        delBtn.setFont(new Font("SansSerif", Font.PLAIN, 12));
+
+        add(checkBox, BorderLayout.CENTER);
+        add(delBtn, BorderLayout.EAST);
+
+        // ✔ 완료/미완료 체크 변경 시 서버로 전송
+        checkBox.addActionListener(e ->
+                client.sendToServer("DONE:" + content)
+        );
+
+        // ✔ 삭제 버튼 클릭 시 서버로 전송
+        delBtn.addActionListener(e ->
+                client.sendToServer("DEL:" + content)
+        );
+    }
+}

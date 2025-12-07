@@ -1,0 +1,235 @@
+package client;
+
+import com.formdev.flatlaf.intellijthemes.FlatArcIJTheme;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.List;
+
+public class MainFrame extends JFrame {
+
+    private UserListPanel userListPanel;
+    private JPanel taskListPanel;
+    private JTextField inputField;
+    private JButton addButton;
+    private JLabel connectionStatusLabel;
+    private ToDoClient client;
+    private String nickname;
+
+
+    public MainFrame(ToDoClient client) {
+        this.client = client;
+        this.nickname = client.getNickname();  // nickname 여기서 가져옴
+
+        setTitle("ToDoList - " + nickname);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(900, 600);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout());
+        getContentPane().setBackground(Color.WHITE);
+
+        add(createHeaderPanel(), BorderLayout.NORTH);
+        add(createUserListPanel(), BorderLayout.WEST);
+        add(createTaskPanel(), BorderLayout.CENTER);
+        add(createInputBar(), BorderLayout.SOUTH);
+
+        setVisible(true);
+    }
+
+    private JPanel createHeaderPanel() {
+        JPanel header = new JPanel(new BorderLayout());
+        header.setBackground(new Color(245, 242, 255));
+        header.setBorder(new EmptyBorder(10, 15, 10, 15));
+
+        JLabel titleLabel = new JLabel("👤 " + nickname);
+        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 22));
+        titleLabel.setForeground(new Color(70, 60, 120));
+
+        JLabel dateLabel = new JLabel(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일 (E)")));
+        dateLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
+
+        JButton calendarButton = new JButton("📅");
+        calendarButton.putClientProperty("JButton.buttonType", "roundRect");
+        calendarButton.setPreferredSize(new Dimension(38, 38));
+        calendarButton.addActionListener(e -> {
+            new CalendarPopup(this, selectedDate -> {
+            	dateLabel.setText(selectedDate.format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일 (E)")));
+            }).setVisible(true);
+        });
+
+
+        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        rightPanel.setOpaque(false);
+        rightPanel.add(dateLabel);
+        rightPanel.add(calendarButton);
+
+        header.add(titleLabel, BorderLayout.WEST);
+        header.add(rightPanel, BorderLayout.EAST);
+        return header;
+    }
+
+    private JPanel createUserListPanel() {
+        userListPanel = new UserListPanel(selectedUser -> loadTasksForUser(selectedUser));
+
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.setPreferredSize(new Dimension(150, 0));
+        wrapper.add(userListPanel, BorderLayout.CENTER);
+        return wrapper;
+    }
+
+    private JScrollPane createTaskPanel() {
+        taskListPanel = new JPanel();
+        taskListPanel.setLayout(new BoxLayout(taskListPanel, BoxLayout.Y_AXIS)); // 🔹 다시 세로 정렬로 변경
+        taskListPanel.setBackground(Color.WHITE);
+        taskListPanel.setBorder(new EmptyBorder(5, 5, 5, 5)); 
+
+        JScrollPane scrollPane = new JScrollPane(taskListPanel);
+        scrollPane.setBorder(null);
+        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+        return scrollPane;
+    }
+
+
+    private JPanel createInputBar() {
+        JPanel inputPanel = new JPanel(new BorderLayout());
+        inputPanel.setBackground(new Color(248, 248, 255));
+        inputPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
+
+        inputField = new JTextField();
+        inputField.putClientProperty("JComponent.roundRect", true);
+        inputField.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        inputField.putClientProperty("JTextField.placeholderText", "할 일을 입력하세요...");
+
+        addButton = new JButton("추가");
+        addButton.putClientProperty("JButton.buttonType", "roundRect");
+        addButton.setBackground(new Color(210, 200, 245));
+        addButton.addActionListener(e -> addTask());
+
+        connectionStatusLabel = new JLabel("● Connected");
+        connectionStatusLabel.setForeground(Color.GREEN);
+
+        JPanel rightBottom = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        rightBottom.setOpaque(false);
+        rightBottom.add(addButton);
+        rightBottom.add(connectionStatusLabel);
+
+        inputPanel.add(inputField, BorderLayout.CENTER);
+        inputPanel.add(rightBottom, BorderLayout.EAST);
+        return inputPanel;
+    }
+
+    private void loadTasksForUser(String user) {
+        taskListPanel.removeAll();
+        client.sendMessage("REQUEST_TASKS|" + user);  // 🔹 서버에 요청
+    }
+
+    private void addTask() {
+        String text = inputField.getText().trim();
+        if (!text.isEmpty()) {
+            String id = "T" + System.currentTimeMillis();
+            addTaskItem(id, text, false);
+            inputField.setText("");
+        }
+    }
+
+    private void addTaskItem(String id, String text, boolean completed) {
+
+        // 1) listener 없이 먼저 생성
+        TaskItemPanel item = new TaskItemPanel(id, text, completed, null);
+
+        // 2) 그 다음에 listener 주입
+        item.setListener(new TaskItemPanel.OnTaskActionListener() {
+            @Override
+            public void onTaskToggled(String taskId, boolean isCompleted) {
+                // 체크 상태 서버로 전송
+                client.sendMessage("TOGGLE|" + nickname + "|" + taskId + "||" + isCompleted);
+            }
+
+            @Override
+            public void onTaskEdited(String taskId, String newText) {
+                // 수정 내용 서버로 전송
+                client.sendMessage("EDIT|" + nickname + "|" + taskId + "|" + newText + "|");
+            }
+
+            @Override
+            public void onTaskDelete(String taskId) {
+                // 1) 서버에 삭제 요청
+                client.sendMessage("DELETE|" + nickname + "|" + taskId + "||");
+
+                // 2) 화면에서 이 아이템 제거 (★ 여기! removeTaskItem(String) 말고 item 자체 사용)
+                taskListPanel.remove(item);
+                taskListPanel.revalidate();
+                taskListPanel.repaint();
+            }
+        });
+
+        // 3) 패널에 추가
+        taskListPanel.add(item);
+        taskListPanel.revalidate();
+        taskListPanel.repaint();
+    }
+    
+ // 📌 1) 사용자 목록 업데이트 (좌측 사용자 패널 갱신)
+    public void updateUserList(String[] users) {
+        userListPanel.setUsers(Arrays.asList(users));  // 필요시 List로 변환
+        userListPanel.revalidate();
+        userListPanel.repaint();
+    }
+
+
+
+    // 📌 2) 서버에서 받은 할 일 추가 (ADD)
+    public void addTaskItemFromServer(String id, String text, boolean completed) {
+        addTaskItem(id, text, completed); // 기존 addTaskItem() 활용 (이미 있음)
+    }
+
+
+    // 📌 3) 할 일 삭제 (DELETE)
+    public void removeTaskItem(String taskId) {
+        for (Component comp : taskListPanel.getComponents()) {
+            if (comp instanceof TaskItemPanel) {
+                TaskItemPanel item = (TaskItemPanel) comp;
+                if (item.getTaskId().equals(taskId)) {
+                    taskListPanel.remove(item);
+                    break;
+                }
+            }
+        }
+        taskListPanel.revalidate();
+        taskListPanel.repaint();
+    }
+
+    public void editTaskItem(String taskId, String newText) {
+        for (Component comp : taskListPanel.getComponents()) {
+            if (comp instanceof TaskItemPanel) {
+                TaskItemPanel item = (TaskItemPanel) comp;
+                if (item.getTaskId().equals(taskId)) {
+                    item.setTaskText(newText);
+                    break;
+                }
+            }
+        }
+        taskListPanel.revalidate();
+        taskListPanel.repaint();
+    }
+
+    public void toggleTaskItem(String taskId, boolean isCompleted) {
+        for (Component comp : taskListPanel.getComponents()) {
+            if (comp instanceof TaskItemPanel) {
+                TaskItemPanel item = (TaskItemPanel) comp;
+                if (item.getTaskId().equals(taskId)) {
+                    item.setCompleted(isCompleted);
+                    break;
+                }
+            }
+        }
+    }
+
+
+
+
+
+}

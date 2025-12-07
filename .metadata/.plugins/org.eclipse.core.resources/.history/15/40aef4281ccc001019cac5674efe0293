@@ -1,0 +1,129 @@
+package server;
+
+import java.io.*;
+import java.net.*;
+import java.util.*;
+
+public class Server {
+
+    private static final int PORT = 9190;
+    
+    // 현재 접속한 클라이언트 리스트 (브로드캐스트용)
+    static List<ClientHandler> clientList = Collections.synchronizedList(new ArrayList<>());
+    
+ // 🔹 사용자별 할 일 목록 저장 (id|text|completed 형태로 저장 가능)
+    static Map<String, List<String>> taskData =
+            Collections.synchronizedMap(new HashMap<>());
+
+
+    public static void main(String[] args) {
+        System.out.println("🖥 ToDoList 서버 시작 (PORT: " + PORT + ")");
+
+        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
+            while (true) {
+                Socket socket = serverSocket.accept();
+
+                System.out.println("✨ 새 클라이언트 접속: " + socket.getInetAddress());
+
+                ClientHandler handler = new ClientHandler(socket);
+                clientList.add(handler);
+                handler.start(); // 클라이언트마다 Thread로 관리
+            }
+        } catch (IOException e) {
+            System.out.println("💥 서버 오류: " + e.getMessage());
+        }
+    }
+    
+    public static void broadcast(String message) {
+
+        String[] parts = message.split("\\|");
+        String type = parts[0];
+        String user = parts.length > 1 ? parts[1] : "";
+        String taskId = parts.length > 2 ? parts[2] : "";
+        String text = parts.length > 3 ? parts[3] : "";
+        String state = parts.length > 4 ? parts[4] : "";
+
+        switch (type) {
+
+            case "ADD":
+                System.out.println("➕ [" + user + "] 추가: " + text);
+                taskData.putIfAbsent(user, new ArrayList<>());
+                taskData.get(user).add("ADD|" + user + "|" + taskId + "|" + text + "|false");
+                break;
+
+            case "EDIT":
+                System.out.println("✏ [" + user + "] 수정: " + text);
+                taskData.putIfAbsent(user, new ArrayList<>());
+                taskData.get(user).removeIf(t -> t.contains("|" + taskId + "|"));
+                taskData.get(user).add("ADD|" + user + "|" + taskId + "|" + text + "|false");
+                break;
+
+            case "DELETE":
+                System.out.println("🗑 [" + user + "] 삭제: " + taskId);
+                taskData.getOrDefault(user, new ArrayList<>())
+                        .removeIf(t -> t.contains("|" + taskId + "|"));
+                break;
+
+            case "TOGGLE":
+                boolean done = Boolean.parseBoolean(state);
+                System.out.println((done ? "✔" : "↩") + " [" + user + "] 완료상태 변경: " + taskId);
+
+                taskData.putIfAbsent(user, new ArrayList<>());
+                taskData.get(user).replaceAll(task -> {
+                    if (task.contains("|" + taskId + "|")) {
+                        return "ADD|" + user + "|" + taskId + "|" + text + "|" + done;
+                    }
+                    return task;
+                });
+                break;
+
+            case "USERLIST":
+                String users = message.substring(9);
+                System.out.println("👥 현재 접속자: " + users);
+                break;
+
+            default:
+                System.out.println("[📩 메시지] " + message);
+                break;
+        }
+
+        // 🔄 모든 클라이언트에게 전송
+        synchronized (clientList) {
+            for (ClientHandler client : clientList) {
+                client.sendMessage(message);
+            }
+        }
+    }
+
+
+
+
+    /**
+     * 🧹 클라이언트 연결 해제 시 리스트 제거
+     */
+    public static void removeClient(ClientHandler client) {
+        clientList.remove(client);
+        updateUserList();
+    }
+
+    /**
+     * 👤 전체 사용자 목록을 모든 클라이언트에게 전송
+     */
+    public static void updateUserList() {
+        StringBuilder sb = new StringBuilder("USERLIST|");
+
+        synchronized (clientList) {
+            for (ClientHandler client : clientList) {
+                sb.append(client.getNickname()).append(",");
+            }
+        }
+
+        if (sb.charAt(sb.length() - 1) == ',') {
+            sb.deleteCharAt(sb.length() - 1); // 마지막 콤마 제거
+        }
+
+        broadcast(sb.toString());
+    }
+
+
+}

@@ -1,0 +1,55 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+
+public class TodoItemPanel extends JPanel {
+
+    private final String taskText;
+    private final boolean editable;
+    private final ToDoClient client;
+
+    public TodoItemPanel(String taskText, boolean editable, ToDoClient client) {
+        this.taskText = taskText;
+        this.editable = editable;
+        this.client = client;
+        initUI();
+    }
+
+    private void initUI() {
+        setLayout(new BorderLayout());
+        setBackground(Color.WHITE);
+        setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(200, 200, 200), 1, true),
+                new EmptyBorder(5, 10, 5, 10)
+        ));
+
+        JCheckBox checkBox = new JCheckBox();
+        JLabel taskLabel = new JLabel(taskText);
+
+        checkBox.addActionListener(e -> {
+            if (checkBox.isSelected()) {
+                taskLabel.setText("<html><strike>" + taskText + "</strike></html>");
+            } else {
+                taskLabel.setText(taskText);
+            }
+        });
+
+        JPanel leftPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        leftPanel.setOpaque(false);
+        leftPanel.add(checkBox);
+        leftPanel.add(taskLabel);
+
+        add(leftPanel, BorderLayout.CENTER);
+
+        if (editable) {
+            JButton deleteBtn = new JButton("🗑");
+            deleteBtn.setFocusPainted(false);
+            deleteBtn.setBackground(new Color(255, 180, 180));
+            deleteBtn.addActionListener(e -> client.deleteTask(taskText));
+
+            add(deleteBtn, BorderLayout.EAST);
+        }
+    }
+}

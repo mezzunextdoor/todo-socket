@@ -1,0 +1,45 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+
+public class TodoItemPanel extends JPanel {
+
+    private final JCheckBox checkBox;
+    private final JButton deleteButton;
+    private final String rawTask;          // "[ ] 할일내용" 또는 "[x] 할일내용"
+
+    public TodoItemPanel(String rawTask, boolean editable, ToDoClient client) {
+        this.rawTask = rawTask;
+
+        setLayout(new BorderLayout());
+        setBackground(new Color(245, 242, 255));
+        setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+
+        // 상태 + 텍스트 분리
+        boolean done = rawTask.startsWith("[x]");
+        String text = rawTask.replaceFirst("^\\[(x| )]\\s*", "");
+
+        checkBox = new JCheckBox(text, done);
+        checkBox.setOpaque(false);
+        checkBox.setFont(new Font("Malgun Gothic", Font.PLAIN, 14));
+
+        deleteButton = new JButton("삭제");
+        deleteButton.setFont(new Font("Malgun Gothic", Font.PLAIN, 12));
+        deleteButton.setFocusPainted(false);
+        deleteButton.setBackground(new Color(230, 210, 255));
+
+        if (!editable) {
+            checkBox.setEnabled(false);
+            deleteButton.setEnabled(false);
+        } else {
+            // 체크 토글 → DONE: 전체 문자열 보내기
+            checkBox.addActionListener(e -> client.send("DONE:", this.rawTask));
+            // 삭제 → DEL:
+            deleteButton.addActionListener(e -> client.send("DEL:", this.rawTask));
+        }
+
+        add(checkBox, BorderLayout.CENTER);
+        add(deleteButton, BorderLayout.EAST);
+    }
+}

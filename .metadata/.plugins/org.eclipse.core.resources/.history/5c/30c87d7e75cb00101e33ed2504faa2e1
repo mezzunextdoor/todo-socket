@@ -1,0 +1,20 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.time.LocalDate;
+
+public class CalendarPopup extends JDialog {
+
+    public CalendarPopup() {
+        setTitle("날짜 선택");
+        setSize(300, 200);
+        setLocationRelativeTo(null);
+
+        JLabel label = new JLabel("📅 아직 달력 기능은 예시입니다!", SwingConstants.CENTER);
+        label.setFont(new Font("SansSerif", Font.PLAIN, 15));
+        add(label);
+
+        setModal(true);
+    }
+}

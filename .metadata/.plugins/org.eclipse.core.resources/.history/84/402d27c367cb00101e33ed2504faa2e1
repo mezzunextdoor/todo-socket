@@ -1,0 +1,62 @@
+package client;
+
+import javax.swing.*;
+import com.formdev.flatlaf.FlatLightLaf;
+import java.awt.*;
+import java.awt.event.*;
+
+public class LoginFrame extends JFrame {
+    private JTextField tfUsername;
+    private JButton btnLogin;
+
+    public LoginFrame() {
+        setTitle("투두메이트 로그인");
+        setSize(350, 200);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+
+        JPanel panel = new JPanel();
+        panel.setBackground(new Color(255, 243, 230)); // 파스텔톤
+        panel.setLayout(new GridBagLayout());
+        add(panel);
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(10, 10, 10, 10);
+
+        JLabel lbl = new JLabel("닉네임 입력");
+        lbl.setFont(new Font("맑은 고딕", Font.PLAIN, 16));
+        gbc.gridx = 0; gbc.gridy = 0; gbc.gridwidth = 2;
+        panel.add(lbl, gbc);
+
+        tfUsername = new JTextField(15);
+        tfUsername.setFont(new Font("맑은 고딕", Font.PLAIN, 14));
+        gbc.gridy = 1; gbc.gridwidth = 2;
+        panel.add(tfUsername, gbc);
+
+        btnLogin = new JButton("로그인");
+        btnLogin.setFont(new Font("맑은 고딕", Font.BOLD, 14));
+        btnLogin.setBackground(new Color(255, 197, 197));
+        btnLogin.setFocusPainted(false);
+        gbc.gridy = 2; gbc.gridwidth = 2;
+        panel.add(btnLogin, gbc);
+
+        btnLogin.addActionListener(e -> {
+            String username = tfUsername.getText().trim();
+            if(!username.isEmpty()) {
+                new ToDoClient(username).setVisible(true);
+                dispose();
+            } else {
+                JOptionPane.showMessageDialog(this, "닉네임을 입력해주세요!");
+            }
+        });
+    }
+
+    public static void main(String[] args) {
+        try { 
+            UIManager.setLookAndFeel(new FlatLightLaf()); 
+        } catch (Exception ex) {
+            ex.printStackTrace();
+        }
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
+    }
+}

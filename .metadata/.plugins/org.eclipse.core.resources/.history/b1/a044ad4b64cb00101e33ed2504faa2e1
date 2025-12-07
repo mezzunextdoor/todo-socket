@@ -1,0 +1,62 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.*;
+
+public class LoginFrame extends JFrame {
+    private JTextField tfName;
+    private JButton btnLogin;
+
+    public LoginFrame() {
+        setTitle("To-Do 로그인");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(350, 200);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout());
+
+        // 파스텔톤 배경 패널
+        JPanel panel = new JPanel();
+        panel.setBackground(new Color(255, 228, 225)); // 연핑크
+        panel.setLayout(new GridBagLayout());
+        GridBagConstraints gbc = new GridBagConstraints();
+
+        JLabel label = new JLabel("닉네임:");
+        label.setFont(new Font("Arial", Font.BOLD, 16));
+        tfName = new JTextField(15);
+        btnLogin = new JButton("로그인");
+        btnLogin.setBackground(new Color(255, 182, 193)); // 핑크
+        btnLogin.setFocusPainted(false);
+
+        gbc.insets = new Insets(5, 5, 5, 5);
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        panel.add(label, gbc);
+        gbc.gridx = 1;
+        panel.add(tfName, gbc);
+
+        gbc.gridx = 1;
+        gbc.gridy = 1;
+        panel.add(btnLogin, gbc);
+
+        add(panel, BorderLayout.CENTER);
+
+        btnLogin.addActionListener(e -> {
+            String name = tfName.getText().trim();
+            if (!name.isEmpty()) {
+                new ToDoClient(name);
+                dispose(); // 로그인창 닫기
+            } else {
+                JOptionPane.showMessageDialog(this, "닉네임을 입력해주세요.");
+            }
+        });
+
+        setVisible(true);
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new LoginFrame());
+    }
+}

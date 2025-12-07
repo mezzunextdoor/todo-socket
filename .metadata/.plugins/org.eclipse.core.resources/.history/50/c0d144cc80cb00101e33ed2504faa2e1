@@ -1,0 +1,65 @@
+package server;
+
+import java.io.*;
+import java.net.*;
+import java.util.*;
+
+public class Server {
+
+    private static final int PORT = 9190;
+    
+    // 현재 접속한 클라이언트 리스트 (브로드캐스트용)
+    static List<ClientHandler> clientList = Collections.synchronizedList(new ArrayList<>());
+
+    public static void main(String[] args) {
+        System.out.println("🖥 ToDoMate 서버 시작 (PORT: " + PORT + ")");
+
+        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
+            while (true) {
+                Socket socket = serverSocket.accept();
+
+                System.out.println("✨ 새 클라이언트 접속: " + socket.getInetAddress());
+
+                ClientHandler handler = new ClientHandler(socket);
+                clientList.add(handler);
+                handler.start(); // 클라이언트마다 Thread로 관리
+            }
+        } catch (IOException e) {
+            System.out.println("💥 서버 오류: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 🔊 모든 클라이언트에게 메시지 보내기
+     */
+    public static void broadcast(String message) {
+        synchronized (clientList) {
+            for (ClientHandler client : clientList) {
+                client.sendMessage(message);
+            }
+        }
+    }
+
+    /**
+     * 🧹 클라이언트 연결 해제 시 리스트 제거
+     */
+    public static void removeClient(ClientHandler client) {
+        clientList.remove(client);
+        updateUserList();
+    }
+
+    /**
+     * 👤 전체 사용자 목록을 모든 클라이언트에게 전송
+     */
+    public static void updateUserList() {
+        List<String> userList = new ArrayList<>();
+        synchronized (clientList) {
+            for (ClientHandler client : clientList) {
+                userList.add(client.getNickname());
+            }
+        }
+
+        String json = "{\"type\":\"userList\",\"users\":" + userList.toString() + "}";
+        broadcast(json);
+    }
+}

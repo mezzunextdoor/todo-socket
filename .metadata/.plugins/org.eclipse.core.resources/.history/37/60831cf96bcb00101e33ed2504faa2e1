@@ -1,0 +1,75 @@
+package client;
+
+import com.formdev.flatlaf.FlatLightLaf;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.net.Socket;
+
+public class LoginFrame extends JFrame {
+
+    private JTextField nameField;
+    private JTextField ipField;
+    private JTextField portField;
+
+    public LoginFrame() {
+        setTitle("ToDoMate 로그인");
+        setSize(350, 230);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        FlatLightLaf.setup();
+
+        JPanel panel = new JPanel();
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        panel.setBorder(new EmptyBorder(10, 10, 10, 10));
+
+        nameField = new JTextField();
+        ipField = new JTextField("127.0.0.1");
+        portField = new JTextField("9190");
+
+        panel.add(createLabeledField("사용자 이름", nameField));
+        panel.add(createLabeledField("서버 IP", ipField));
+        panel.add(createLabeledField("포트 번호", portField));
+
+        JButton connectButton = new JButton("접속");
+        connectButton.addActionListener(e -> connectToServer());
+        connectButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        panel.add(Box.createVerticalStrut(15));
+        panel.add(connectButton);
+
+        add(panel);
+    }
+
+    private JPanel createLabeledField(String labelText, JTextField field) {
+        JPanel panel = new JPanel(new BorderLayout());
+        JLabel label = new JLabel(labelText);
+        label.setBorder(new EmptyBorder(3, 0, 3, 0));
+
+        field.setPreferredSize(new Dimension(200, 28));
+        panel.add(label, BorderLayout.NORTH);
+        panel.add(field, BorderLayout.CENTER);
+
+        return panel;
+    }
+
+    private void connectToServer() {
+        String name = nameField.getText().trim();
+        String ip = ipField.getText().trim();
+        int port = Integer.parseInt(portField.getText().trim());
+
+        if (name.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "이름을 입력하세요.");
+            return;
+        }
+
+        try {
+            Socket socket = new Socket(ip, port);
+            new ToDoClient(name, socket).setVisible(true);
+            this.dispose();
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, "서버 연결 실패: " + ex.getMessage());
+        }
+    }
+}

@@ -1,0 +1,59 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+
+public class TodoItemPanel extends JPanel {
+    private JCheckBox checkBox;
+    private JButton editButton, deleteButton;
+    private String taskText;
+
+    public interface TodoActionListener {
+        void onDelete(String taskText);
+        void onEdit(String oldText, String newText);
+        void onToggleDone(String taskText, boolean done);
+    }
+
+    public TodoItemPanel(String taskText, boolean done, TodoActionListener listener) {
+        this.taskText = taskText;
+        setLayout(new FlowLayout(FlowLayout.LEFT, 5, 5));
+        setBackground(new Color(255, 255, 255));
+        setBorder(BorderFactory.createLineBorder(new Color(220, 220, 220), 1, true)); // 둥근 모서리
+
+        // 체크박스
+        checkBox = new JCheckBox(taskText, done);
+        checkBox.setBackground(Color.WHITE);
+        checkBox.setFont(new Font("Malgun Gothic", Font.PLAIN, 13));
+        checkBox.addActionListener(e -> listener.onToggleDone(this.taskText, checkBox.isSelected()));
+
+        // 수정 버튼
+        editButton = new JButton("수정");
+        styleButton(editButton);
+        editButton.addActionListener(e -> {
+            String newText = JOptionPane.showInputDialog(this, "할 일을 수정하세요", taskText);
+            if (newText != null && !newText.trim().isEmpty()) {
+                listener.onEdit(taskText, newText.trim());
+                taskText = newText.trim();
+                checkBox.setText(taskText);
+            }
+        });
+
+        // 삭제 버튼
+        deleteButton = new JButton("삭제");
+        styleButton(deleteButton);
+        deleteButton.addActionListener(e -> listener.onDelete(taskText));
+
+        add(checkBox);
+        add(editButton);
+        add(deleteButton);
+    }
+
+    private void styleButton(JButton btn) {
+        btn.setBackground(new Color(220, 210, 255));
+        btn.setForeground(new Color(70, 60, 90));
+        btn.setFocusPainted(false);
+        btn.setFont(new Font("Malgun Gothic", Font.PLAIN, 12));
+        btn.setBorder(BorderFactory.createLineBorder(new Color(180, 160, 255), 1, true)); // 둥글게
+    }
+}

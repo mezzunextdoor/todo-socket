@@ -1,0 +1,46 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+
+public class TodoItemPanel extends JPanel {
+    private JCheckBox checkBox;
+    private JButton editButton, deleteButton;
+    private String taskText;
+
+    public interface TodoActionListener {
+        void onDelete(String taskText);
+        void onEdit(String oldText, String newText);
+        void onToggleDone(String taskText, boolean done);
+    }
+
+    public TodoItemPanel(String taskText, boolean done, TodoActionListener listener) {
+        this.taskText = taskText;
+
+        setLayout(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        setBackground(Color.WHITE);
+
+        checkBox = new JCheckBox(taskText, done);
+        checkBox.setBackground(Color.WHITE);
+        checkBox.addActionListener(e -> listener.onToggleDone(this.taskText, checkBox.isSelected()));
+        add(checkBox);
+
+        editButton = new JButton("수정");
+        editButton.setMargin(new Insets(2, 5, 2, 5));
+        editButton.addActionListener(e -> {
+            String newText = JOptionPane.showInputDialog(this, "수정할 내용:", this.taskText);
+            if (newText != null && !newText.trim().isEmpty()) {
+                listener.onEdit(this.taskText, newText.trim());
+                this.taskText = newText.trim();
+                checkBox.setText(this.taskText);
+            }
+        });
+        add(editButton);
+
+        deleteButton = new JButton("삭제");
+        deleteButton.setMargin(new Insets(2, 5, 2, 5));
+        deleteButton.addActionListener(e -> listener.onDelete(this.taskText));
+        add(deleteButton);
+    }
+}

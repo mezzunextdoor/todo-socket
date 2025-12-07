@@ -1,0 +1,221 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.Socket;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import com.formdev.flatlaf.intellijthemes.materialthemeuilite.FlatMaterialLighterIJTheme;
+
+public class ToDoClient extends JFrame {
+
+    private JPanel mainPanel;
+    private JPanel todoPanel; // 체크박스 항목용
+    private JTextField inputField;
+    private JButton addButton;
+    private JButton calendarButton;
+    private JLabel dateLabel;
+    private JPanel userListPanel;
+
+    private LocalDate selectedDate;
+    private String userNickname;
+
+    // 서버 통신
+    private Socket socket;
+    private PrintWriter out;
+    private BufferedReader in;
+    private final String SERVER_IP = "127.0.0.1";
+    private final int SERVER_PORT = 9190;
+
+    // 색상/폰트
+    private final Color BG_MAIN = new Color(250, 248, 255);
+    private final Color BG_PANEL = new Color(245, 242, 255);
+    private final Color BTN_COLOR = new Color(220, 210, 255);
+    private final Color BTN_TEXT = new Color(70, 60, 90);
+    private final Font MAIN_FONT = new Font("Malgun Gothic", Font.PLAIN, 13);
+    private final Font TITLE_FONT = new Font("Malgun Gothic", Font.BOLD, 18);
+
+    public ToDoClient(String nickname) {
+        this.userNickname = nickname;
+        FlatMaterialLighterIJTheme.setup();
+        selectedDate = LocalDate.now();
+
+        setTitle("투두리스트 - " + nickname);
+        setSize(600, 700);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+
+        mainPanel = new JPanel(new BorderLayout(10, 10));
+        mainPanel.setBackground(BG_MAIN);
+        setContentPane(mainPanel);
+
+        // 상단 헤더 (날짜 + 달력 버튼)
+        JPanel headerPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 10));
+        headerPanel.setBackground(BG_PANEL);
+
+        String todayStr = selectedDate.format(DateTimeFormatter.ofPattern("yyyy년 M월 d일 (E)", Locale.KOREAN));
+        dateLabel = new JLabel(todayStr);
+        dateLabel.setFont(TITLE_FONT);
+        dateLabel.setForeground(new Color(80, 70, 120));
+        headerPanel.add(dateLabel);
+
+        calendarButton = new JButton("▼");
+        calendarButton.setFont(MAIN_FONT);
+        headerPanel.add(calendarButton);
+
+        mainPanel.add(headerPanel, BorderLayout.NORTH);
+
+        // 왼쪽 사용자 목록
+        userListPanel = new JPanel();
+        userListPanel.setLayout(new BoxLayout(userListPanel, BoxLayout.Y_AXIS));
+        userListPanel.setBackground(BG_PANEL);
+        userListPanel.setBorder(new EmptyBorder(5,5,5,5));
+        JScrollPane userScroll = new JScrollPane(userListPanel);
+        userScroll.setPreferredSize(new Dimension(120, 0));
+        mainPanel.add(userScroll, BorderLayout.WEST);
+
+        // 가운데 투두 항목
+        todoPanel = new JPanel();
+        todoPanel.setLayout(new BoxLayout(todoPanel, BoxLayout.Y_AXIS));
+        todoPanel.setBackground(BG_MAIN);
+        JScrollPane todoScroll = new JScrollPane(todoPanel);
+        mainPanel.add(todoScroll, BorderLayout.CENTER);
+
+        // 하단 입력창
+        JPanel inputPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 5));
+        inputPanel.setBackground(BG_MAIN);
+
+        inputField = new JTextField(25);
+        addButton = new JButton("추가");
+        styleButton(addButton);
+
+        inputPanel.add(inputField);
+        inputPanel.add(addButton);
+
+        mainPanel.add(inputPanel, BorderLayout.SOUTH);
+
+        // 이벤트
+        addButton.addActionListener(e -> addTodoItem(inputField.getText().trim()));
+        calendarButton.addActionListener(e -> showCalendar());
+
+        connectServer();
+        setVisible(true);
+    }
+
+    private void styleButton(JButton btn) {
+        btn.setBackground(BTN_COLOR);
+        btn.setForeground(BTN_TEXT);
+        btn.setFocusPainted(false);
+        btn.setFont(MAIN_FONT);
+        btn.setBorder(BorderFactory.createLineBorder(BTN_COLOR, 1, true)); // 둥근 테두리
+    }
+
+    private void addTodoItem(String text) {
+        if (text.isEmpty()) return;
+        send("ADD:", text);
+        inputField.setText("");
+    }
+
+    // 서버 연결
+    private void connectServer() {
+        try {
+            socket = new Socket(SERVER_IP, SERVER_PORT);
+            out = new PrintWriter(socket.getOutputStream(), true);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            send("USER:", userNickname);
+
+            Thread t = new Thread(this::receiveLoop);
+            t.start();
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "서버 연결 실패");
+        }
+    }
+
+    private void receiveLoop() {
+        String line;
+        try {
+            while ((line = in.readLine()) != null) {
+                final String msg = line;
+                SwingUtilities.invokeLater(() -> processServerMessage(msg));
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void processServerMessage(String msg) {
+        if (msg.startsWith("LIST_BY_DATE:")) {
+            String data = msg.substring(msg.indexOf(":") + 1).trim();
+            updateTodoList(data);
+        }
+    }
+
+    private void updateTodoList(String listContent) {
+        todoPanel.removeAll();
+        if (!listContent.isEmpty()) {
+            String[] items = listContent.split(",");
+            for (String item : items) {
+                JPanel itemPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
+                itemPanel.setBackground(BG_MAIN);
+
+                JCheckBox cb = new JCheckBox(item.replace("[x]", "").replace("[ ]", "").trim());
+                cb.setBackground(BG_MAIN);
+                cb.setFont(MAIN_FONT);
+                cb.setSelected(item.startsWith("[x]"));
+
+                JButton delBtn = new JButton("삭제");
+                styleButton(delBtn);
+
+                final String taskCopy = item; // final 필요
+                cb.addActionListener(new ActionListener() {
+                    public void actionPerformed(ActionEvent e) {
+                        if (cb.isSelected())
+                            send("DONE:", taskCopy);
+                        else
+                            send("DONE:", taskCopy);
+                    }
+                });
+
+                delBtn.addActionListener(new ActionListener() {
+                    public void actionPerformed(ActionEvent e) {
+                        send("DEL:", taskCopy);
+                    }
+                });
+
+                itemPanel.add(cb);
+                itemPanel.add(delBtn);
+                todoPanel.add(itemPanel);
+            }
+        }
+        todoPanel.revalidate();
+        todoPanel.repaint();
+    }
+
+    private void showCalendar() {
+        CalendarPopup cp = new CalendarPopup(this, selectedDate);
+        cp.setCallback(date -> {
+            selectedDate = date;
+            String str = selectedDate.format(DateTimeFormatter.ofPattern("yyyy년 M월 d일 (E)", Locale.KOREAN));
+            dateLabel.setText(str);
+            send("LIST_BY_DATE:", str);
+        });
+        cp.setVisible(true);
+    }
+
+    private void send(String cmd, String content) {
+        if (out != null) {
+            out.println(cmd + content);
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new LoginFrame());
+    }
+}

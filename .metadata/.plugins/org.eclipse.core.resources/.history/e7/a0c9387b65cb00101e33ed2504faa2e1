@@ -1,0 +1,74 @@
+package client;
+
+import com.formdev.flatlaf.FlatLightLaf;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+
+public class LoginFrame extends JFrame {
+    private JTextField tfUsername;
+    private JButton btnLogin;
+
+    public LoginFrame() {
+        setTitle("로그인 - ToDoMate");
+        setSize(300, 200);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        // 파스텔톤 배경
+        JPanel panel = new JPanel();
+        panel.setBackground(new Color(255, 240, 245)); // 연분홍
+        panel.setLayout(new GridBagLayout());
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(10,10,10,10);
+
+        JLabel lblTitle = new JLabel("ToDoMate Login");
+        lblTitle.setFont(new Font("맑은 고딕", Font.BOLD, 18));
+        lblTitle.setForeground(new Color(123, 104, 238));
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.gridwidth = 2;
+        panel.add(lblTitle, gbc);
+
+        tfUsername = new JTextField(15);
+        gbc.gridy = 1;
+        gbc.gridwidth = 2;
+        panel.add(tfUsername, gbc);
+
+        btnLogin = new JButton("로그인");
+        btnLogin.setBackground(new Color(144, 238, 144)); // 연초록
+        btnLogin.setFocusPainted(false);
+        btnLogin.setFont(new Font("맑은 고딕", Font.BOLD, 14));
+        gbc.gridy = 2;
+        gbc.gridwidth = 2;
+        panel.add(btnLogin, gbc);
+
+        add(panel);
+
+        // 로그인 버튼 이벤트
+        btnLogin.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                String username = tfUsername.getText().trim();
+                if(!username.isEmpty()) {
+                    ToDoClient client = new ToDoClient(username);
+                    client.setVisible(true);
+                    dispose(); // 로그인창 닫기
+                } else {
+                    JOptionPane.showMessageDialog(LoginFrame.this, "닉네임을 입력해주세요.");
+                }
+            }
+        });
+    }
+
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel(new FlatLightLaf());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
+    }
+}

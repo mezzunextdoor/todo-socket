@@ -1,0 +1,179 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.*;
+import java.util.*;
+import java.util.List;
+
+public class ToDoClient extends JFrame {
+    private String userName;
+    private Socket socket;
+    private PrintWriter out;
+    private BufferedReader in;
+
+    private JPanel mainPanel;       // 할일목록
+    private JTextField tfTask;      // 입력창
+    private JButton btnAdd;         // 추가버튼
+    private JList<String> userList; // 사용자 목록
+    private DefaultListModel<String> userListModel;
+
+    private String selectedUser; // 선택된 사용자
+    private Map<String, List<String>> todoMap = new HashMap<>();
+
+    public ToDoClient(String userName) {
+        this.userName = userName;
+        selectedUser = userName;
+
+        setTitle("To-Do - " + userName);
+        setSize(600, 500);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLayout(new BorderLayout());
+
+        initUI();
+        connectServer();
+        setVisible(true);
+    }
+
+    private void initUI() {
+        // === 사용자 목록 ===
+        userListModel = new DefaultListModel<>();
+        userList = new JList<>(userListModel);
+        userList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        userList.setPreferredSize(new Dimension(120, 0));
+        userList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                selectedUser = userList.getSelectedValue();
+                updateTodoList();
+            }
+        });
+        add(new JScrollPane(userList), BorderLayout.WEST);
+
+        // === 할일목록 패널 ===
+        mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+        JScrollPane scrollPane = new JScrollPane(mainPanel);
+        add(scrollPane, BorderLayout.CENTER);
+
+        // === 입력창 패널 ===
+        JPanel inputPanel = new JPanel(new BorderLayout());
+        tfTask = new JTextField();
+        btnAdd = new JButton("추가");
+        btnAdd.setBackground(new Color(255, 182, 193));
+        btnAdd.setFocusPainted(false);
+
+        inputPanel.add(tfTask, BorderLayout.CENTER);
+        inputPanel.add(btnAdd, BorderLayout.EAST);
+        inputPanel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+        add(inputPanel, BorderLayout.SOUTH);
+
+        // === 추가 버튼 이벤트 ===
+        btnAdd.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                String task = tfTask.getText().trim();
+                if (!task.isEmpty()) {
+                    send("ADD:" + task);
+                    tfTask.setText("");
+                }
+            }
+        });
+    }
+
+    private void connectServer() {
+        try {
+            socket = new Socket("localhost", 9190);
+            out = new PrintWriter(socket.getOutputStream(), true);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+
+            // 사용자 이름 전송
+            send("USER:" + userName);
+
+            // 서버 메시지 수신
+            new Thread(new Runnable() {
+                public void run() {
+                    String msg;
+                    try {
+                        while ((msg = in.readLine()) != null) {
+                            processServerMessage(msg);
+                        }
+                    } catch (IOException ex) {
+                        ex.printStackTrace();
+                    }
+                }
+            }).start();
+
+        } catch (IOException e) {
+            e.printStackTrace();
+            JOptionPane.showMessageDialog(this, "서버 연결 실패");
+            System.exit(0);
+        }
+    }
+
+    private void processServerMessage(String msg) {
+        if (msg.startsWith("LIST_BY_DATE:")) {
+            String data = msg.substring("LIST_BY_DATE:".length());
+            List<String> tasks = new ArrayList<>();
+            if (!data.isEmpty()) {
+                tasks.addAll(Arrays.asList(data.split(",")));
+            }
+            todoMap.put(selectedUser, tasks);
+            SwingUtilities.invokeLater(new Runnable() {
+                public void run() {
+                    updateTodoList();
+                }
+            });
+        }
+    }
+
+    private void updateTodoList() {
+        mainPanel.removeAll();
+        List<String> tasks = todoMap.getOrDefault(selectedUser, new ArrayList<>());
+        for (String t : tasks) {
+            JPanel panel = new JPanel(new BorderLayout());
+            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+
+            JCheckBox cb = new JCheckBox(t);
+            JButton delBtn = new JButton("삭제");
+            delBtn.setBackground(new Color(255, 182, 193));
+            delBtn.setFocusPainted(false);
+
+            panel.add(cb, BorderLayout.CENTER);
+            panel.add(delBtn, BorderLayout.EAST);
+
+            // 삭제 버튼 이벤트
+            delBtn.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    send("DEL:" + t);
+                }
+            });
+
+            // 체크박스 이벤트
+            cb.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    send("DONE:" + t);
+                }
+            });
+
+            mainPanel.add(panel);
+        }
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
+
+    private void send(String msg) {
+        if (out != null) {
+            out.println(msg);
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                new LoginFrame();
+            }
+        });
+    }
+}

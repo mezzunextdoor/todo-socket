@@ -1,0 +1,245 @@
+package server;
+
+import java.io.*;
+import java.net.*;
+import java.time.LocalDate;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * ToDo 서버 (유저별/날짜별 저장, 페이지네이션, 브로드캐스트)
+ *
+ * 프로토콜 (요약):
+ * 클라 -> 서버:
+ *  USER:<nickname>
+ *  REQ_USER_LIST:
+ *  REQ_USER_TODO:<targetUser>:<yyyy-MM-dd>:<page>
+ *  ADD:<owner>:<yyyy-MM-dd>:<content>
+ *  DEL:<owner>:<yyyy-MM-dd>:<content>
+ *  DONE:<owner>:<yyyy-MM-dd>:<content>
+ *
+ * 서버 -> 클라:
+ *  USER_LIST:user1,user2,...
+ *  USER_TODO:<targetUser>:<yyyy-MM-dd>:<page>:<totalPages>:task1,task2,...
+ *  INFO:...
+ */
+public class Server {
+
+    private static final int PORT = 9190;
+    private static final int PAGE_SIZE = 8; // 한 페이지에 보여줄 항목 수
+
+    // 구조: todoData.get(username).get(date) -> List<String> (각 task는 "[ ] 내용" 또는 "[x] 내용")
+    private static Map<String, Map<String, List<String>>> todoData =
+            new ConcurrentHashMap<>();
+
+    // 연결된 클라이언트 핸들러 리스트
+    private static List<ClientHandler> clientList =
+            Collections.synchronizedList(new ArrayList<>());
+
+    public static void main(String[] args) {
+        System.out.println("🖥 To-Do 서버 시작 (PORT: " + PORT + ")");
+        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
+            while (true) {
+                Socket socket = serverSocket.accept();
+                System.out.println("✨ 새 클라이언트 접속: " + socket.getInetAddress());
+                ClientHandler handler = new ClientHandler(socket);
+                clientList.add(handler);
+                handler.start();
+            }
+        } catch (IOException e) {
+            System.out.println("💥 서버 오류: " + e.getMessage());
+        }
+    }
+
+    static class ClientHandler extends Thread {
+        private Socket socket;
+        private BufferedReader in;
+        private PrintWriter out;
+        private String userName = null;
+
+        public ClientHandler(Socket socket) {
+            this.socket = socket;
+            try {
+                in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                out = new PrintWriter(socket.getOutputStream(), true);
+            } catch (IOException e) {
+                System.out.println("❌ 스트림 생성 실패: " + e.getMessage());
+            }
+        }
+
+        @Override
+        public void run() {
+            try {
+                out.println("INFO:서버 연결 성공!");
+
+                String msg;
+                while ((msg = in.readLine()) != null) {
+                    System.out.println("📩 수신: " + msg);
+                    processCommand(msg);
+                }
+            } catch (IOException e) {
+                System.out.println("⚠ 클라이언트 연결 종료");
+            } finally {
+                try {
+                    socket.close();
+                } catch (IOException ignored) {}
+                clientList.remove(this);
+                // 사용자 나가면 전체에 USER_LIST 갱신
+                broadcastUserList();
+            }
+        }
+
+        private void processCommand(String msg) {
+            if (msg.startsWith("USER:")) {
+                userName = msg.substring(5).trim();
+                System.out.println("👤 사용자 로그인: " + userName);
+                // ensure user exists in data structure
+                todoData.putIfAbsent(userName, new ConcurrentHashMap<>());
+                // 응답으로 사용자 목록과 기본 자신의 todo(오늘) 전송
+                sendUserListToAll();
+            }
+            else if (msg.startsWith("REQ_USER_LIST:")) {
+                sendUserList();
+            }
+            else if (msg.startsWith("REQ_USER_TODO:")) {
+                // 형식: REQ_USER_TODO:targetUser:yyyy-MM-dd:page
+                String payload = msg.substring("REQ_USER_TODO:".length());
+                String[] parts = payload.split(":", 3);
+                if (parts.length >= 3) {
+                    String target = parts[0];
+                    String date = parts[1];
+                    int page = 1;
+                    try { page = Integer.parseInt(parts[2]); } catch (Exception ignored) {}
+                    sendUserTodo(target, date, page);
+                }
+            }
+            else if (msg.startsWith("ADD:")) {
+                // ADD:owner:yyyy-MM-dd:content
+                String payload = msg.substring(4);
+                String[] parts = payload.split(":", 3);
+                if (parts.length >= 3) {
+                    String owner = parts[0];
+                    String date = parts[1];
+                    String content = parts[2];
+                    todoData.putIfAbsent(owner, new ConcurrentHashMap<>());
+                    Map<String, List<String>> perUser = todoData.get(owner);
+                    perUser.putIfAbsent(date, Collections.synchronizedList(new ArrayList<>()));
+                    perUser.get(date).add("[ ] " + content);
+                    System.out.println("🆕 [" + owner + "][" + date + "] 추가: " + content);
+                    // 변경된 유저/날짜 목록을 모두에게 브로드캐스트 (so viewers will update)
+                    broadcastUserTodo(owner, date, 1);
+                }
+            }
+            else if (msg.startsWith("DEL:")) {
+                // DEL:owner:yyyy-MM-dd:content
+                String payload = msg.substring(4);
+                String[] parts = payload.split(":", 3);
+                if (parts.length >= 3) {
+                    String owner = parts[0];
+                    String date = parts[1];
+                    String content = parts[2];
+                    Map<String, List<String>> perUser = todoData.get(owner);
+                    if (perUser != null) {
+                        List<String> list = perUser.get(date);
+                        if (list != null) {
+                            synchronized (list) {
+                                list.removeIf(t -> t.contains(content));
+                            }
+                        }
+                    }
+                    System.out.println("🗑️ [" + owner + "][" + date + "] 삭제: " + content);
+                    broadcastUserTodo(owner, date, 1);
+                }
+            }
+            else if (msg.startsWith("DONE:")) {
+                // DONE:owner:yyyy-MM-dd:content
+                String payload = msg.substring(5);
+                String[] parts = payload.split(":", 3);
+                if (parts.length >= 3) {
+                    String owner = parts[0];
+                    String date = parts[1];
+                    String content = parts[2];
+                    Map<String, List<String>> perUser = todoData.get(owner);
+                    if (perUser != null) {
+                        List<String> list = perUser.get(date);
+                        if (list != null) {
+                            synchronized (list) {
+                                for (int i = 0; i < list.size(); i++) {
+                                    String t = list.get(i);
+                                    if (t.contains(content)) {
+                                        if (t.startsWith("[x]"))
+                                            list.set(i, t.replaceFirst("\\[x\\]", "[ ]"));
+                                        else
+                                            list.set(i, t.replaceFirst("\\[ ]", "[x]"));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    System.out.println("✔ [" + owner + "][" + date + "] 완료 토글: " + content);
+                    broadcastUserTodo(owner, date, 1);
+                }
+            }
+        }
+
+        // send full user list to this client
+        private void sendUserList() {
+            String users = String.join(",", todoData.keySet());
+            out.println("USER_LIST:" + users);
+        }
+
+        // broadcast user list to all connected clients
+        private void sendUserListToAll() {
+            broadcastUserList();
+        }
+
+        private void broadcastUserList() {
+            String users = String.join(",", todoData.keySet());
+            synchronized (clientList) {
+                for (ClientHandler ch : clientList) {
+                    ch.out.println("USER_LIST:" + users);
+                }
+            }
+        }
+
+        // Send specific user's todo for date and page to this client
+        private void sendUserTodo(String targetUser, String date, int page) {
+            Map<String, List<String>> perUser = todoData.getOrDefault(targetUser, Collections.emptyMap());
+            List<String> tasks = perUser.getOrDefault(date, Collections.emptyList());
+
+            int totalPages = (int) Math.ceil(tasks.size() / (double) PAGE_SIZE);
+            if (totalPages == 0) totalPages = 1;
+            if (page < 1) page = 1;
+            if (page > totalPages) page = totalPages;
+
+            int start = (page - 1) * PAGE_SIZE;
+            int end = Math.min(start + PAGE_SIZE, tasks.size());
+            List<String> pageTasks = tasks.subList(start, end);
+
+            String payload = String.join(",", pageTasks);
+            out.println("USER_TODO:" + targetUser + ":" + date + ":" + page + ":" + totalPages + ":" + payload);
+        }
+
+        // Broadcast updated todo for a specific user/date (to all clients so viewers update)
+        private void broadcastUserTodo(String targetUser, String date, int page) {
+            Map<String, List<String>> perUser = todoData.getOrDefault(targetUser, Collections.emptyMap());
+            List<String> tasks = perUser.getOrDefault(date, Collections.emptyList());
+
+            int totalPages = (int) Math.ceil(tasks.size() / (double) PAGE_SIZE);
+            if (totalPages == 0) totalPages = 1;
+            if (page < 1) page = 1;
+            if (page > totalPages) page = totalPages;
+
+            int start = (page - 1) * PAGE_SIZE;
+            int end = Math.min(start + PAGE_SIZE, tasks.size());
+            List<String> pageTasks = tasks.subList(start, end);
+
+            String payload = String.join(",", pageTasks);
+            synchronized (clientList) {
+                for (ClientHandler ch : clientList) {
+                    ch.out.println("USER_TODO:" + targetUser + ":" + date + ":" + page + ":" + totalPages + ":" + payload);
+                }
+            }
+        }
+    }
+}

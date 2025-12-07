@@ -1,0 +1,139 @@
+public class ToDoClient extends JFrame {
+    private Socket socket;
+    private PrintWriter out;
+    private BufferedReader in;
+    private String userName;
+
+    private JPanel mainPanel;
+    private JPanel userPanel;
+    private JTextField tfTask;
+    private JButton btnAdd;
+    private JPanel inputPanel;
+
+    private List<String> todoList = new ArrayList<>();
+    private List<String> userList = new ArrayList<>();
+
+    private String currentDate = LocalDate.now().toString();
+
+    public ToDoClient(Socket socket, PrintWriter out, BufferedReader in, String userName) {
+        this.socket = socket;
+        this.out = out;
+        this.in = in;
+        this.userName = userName;
+
+        setTitle("To-Do 메이트 - " + userName);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(600, 700);
+        setLocationRelativeTo(null);
+
+        setLayout(new BorderLayout());
+        getContentPane().setBackground(new Color(224, 255, 255)); // 연한 민트톤
+
+        // ------------------- 사용자 목록 -------------------
+        userPanel = new JPanel();
+        userPanel.setPreferredSize(new Dimension(150, 0));
+        userPanel.setLayout(new BoxLayout(userPanel, BoxLayout.Y_AXIS));
+        userPanel.setBackground(new Color(224, 255, 255));
+        userPanel.setBorder(new EmptyBorder(10,10,10,10));
+        add(userPanel, BorderLayout.EAST);
+
+        // ------------------- 메인 패널 -------------------
+        mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+        mainPanel.setBackground(Color.WHITE);
+        mainPanel.setBorder(new EmptyBorder(10,10,10,10));
+        JScrollPane scroll = new JScrollPane(mainPanel);
+        scroll.setBorder(null);
+        add(scroll, BorderLayout.CENTER);
+
+        // ------------------- 입력 패널 -------------------
+        inputPanel = new JPanel(new BorderLayout(5,5));
+        inputPanel.setBackground(new Color(224, 255, 255));
+        tfTask = new JTextField();
+        tfTask.setFont(new Font("Arial", Font.PLAIN, 14));
+        btnAdd = new JButton("추가");
+        btnAdd.setBackground(new Color(186, 85, 211));
+        btnAdd.setForeground(Color.WHITE);
+        btnAdd.setFocusPainted(false);
+        btnAdd.setBorder(BorderFactory.createEmptyBorder(5,15,5,15));
+        inputPanel.add(tfTask, BorderLayout.CENTER);
+        inputPanel.add(btnAdd, BorderLayout.EAST);
+        add(inputPanel, BorderLayout.SOUTH);
+
+        btnAdd.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                String task = tfTask.getText().trim();
+                if (!task.isEmpty()) {
+                    out.println("ADD:" + task);
+                    tfTask.setText("");
+                }
+            }
+        });
+
+        setVisible(true);
+
+        new Thread(() -> listenServer()).start();
+    }
+
+    private void listenServer() {
+        try {
+            String msg;
+            while ((msg = in.readLine()) != null) {
+                processServerMessage(msg);
+            }
+        } catch (IOException ex) {
+            ex.printStackTrace();
+        }
+    }
+
+    private void processServerMessage(String msg) {
+        if (msg.startsWith("LIST_BY_DATE:")) {
+            String listStr = msg.substring("LIST_BY_DATE:".length());
+            String[] tasks = listStr.isEmpty() ? new String[0] : listStr.split(",");
+            todoList.clear();
+            for (String t : tasks) todoList.add(t);
+            SwingUtilities.invokeLater(() -> updateTodoList());
+        }
+    }
+
+    private void updateTodoList() {
+        mainPanel.removeAll();
+        for (String task : todoList) {
+            JPanel panel = new JPanel(new BorderLayout());
+            panel.setBackground(Color.WHITE);
+            panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+
+            JCheckBox cb = new JCheckBox(task);
+            cb.setBackground(Color.WHITE);
+            cb.setFont(new Font("Arial", Font.PLAIN, 14));
+            cb.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    out.println("DONE:" + task.replace("[x]", "[ ]").replace("[ ]", "[x]"));
+                }
+            });
+
+            JButton delBtn = new JButton("삭제");
+            delBtn.setBackground(new Color(255, 182, 193)); // 파스텔 핑크
+            delBtn.setForeground(Color.WHITE);
+            delBtn.setFocusPainted(false);
+            delBtn.setBorder(BorderFactory.createEmptyBorder(5,15,5,15));
+            delBtn.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    out.println("DEL:" + task);
+                }
+            });
+
+            panel.add(cb, BorderLayout.CENTER);
+            panel.add(delBtn, BorderLayout.EAST);
+
+            mainPanel.add(panel);
+            mainPanel.add(Box.createVerticalStrut(5));
+        }
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new LoginForm());
+    }
+}

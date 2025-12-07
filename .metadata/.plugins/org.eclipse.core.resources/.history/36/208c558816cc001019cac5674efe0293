@@ -1,0 +1,119 @@
+package client;
+
+import java.io.*;
+import java.net.*;
+import javax.swing.*;
+import java.util.*;
+
+public class ToDoClient {
+
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    private String nickname;
+    private MainFrame mainFrame;
+
+    private final String SERVER_IP = "127.0.0.1";
+    private final int SERVER_PORT = 9190;
+
+    public ToDoClient(String nickname) {
+        this.nickname = nickname;
+        connectToServer();
+    }
+
+    private void connectToServer() {
+        try {
+            socket = new Socket(SERVER_IP, SERVER_PORT);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "UTF-8"));
+            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "UTF-8"), true);
+
+            // 최초 닉네임 서버로 전송
+            out.println(nickname);
+
+            // 🔹 MainFrame은 반드시 EDT에서 생성해야 함 (Swing UI 안정성)
+            SwingUtilities.invokeLater(() -> {
+                mainFrame = new MainFrame(this); // nickname은 client 내부에서 가져옴
+            });
+
+            // 🔹 메시지 수신 스레드 시작
+            new Thread(this::listenMessages).start();
+
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(null, "서버 연결 실패!", "오류", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /**
+     * 📩 서버로부터 메시지를 계속 수신하는 메서드
+     */
+    private void listenMessages() {
+        try {
+            String msg;
+            while ((msg = in.readLine()) != null) {
+                processMessage(msg);
+            }
+        } catch (IOException e) {
+            System.out.println("⚠ 서버 연결 끊김");
+        }
+    }
+
+    /**
+     * 📌 문자열 프로토콜 기반 메시지 처리
+     */
+    private void processMessage(String msg) {
+        String[] parts = msg.split("\\|");
+
+        String type = parts[0];
+        String user = parts.length > 1 ? parts[1] : "";
+        String taskId = parts.length > 2 ? parts[2] : "";
+        String text = parts.length > 3 ? parts[3] : "";
+        String etc = parts.length > 4 ? parts[4] : "";
+
+        switch (type) {
+
+	        case "USERLIST": {
+	            String[] users = parts[1].split(",");
+	            SwingUtilities.invokeLater(() -> mainFrame.updateUserList(users));
+	            break;
+	        }
+
+
+            case "ADD" : 
+                System.out.println("[" + user + "] 할 일을 추가했습니다 : " + text);
+                break;
+
+            case "EDIT" : 
+                System.out.println("[" + user + "] 할 일을 수정했습니다 : " + text);
+                break;
+
+            case "DELETE" : 
+                System.out.println("[" + user + "] 할 일을 삭제했습니다 : " + taskId);
+                break;
+
+            case "TOGGLE" : {
+                if ("true".equals(etc)) {
+                    System.out.println("[" + user + "] 할 일을 완료로 표시했습니다 : " + taskId);
+                } else {
+                    System.out.println("[" + user + "] 할 일을 미완료로 변경했습니다 : " + taskId);
+                }
+                break;
+            }
+        }
+
+            
+    }
+
+
+
+    /**
+     * 📤 서버로 메시지 전송
+     */
+    public void sendMessage(String msg) {
+        out.println(msg);
+    }
+
+    public String getNickname() {
+        return nickname;
+    }
+}

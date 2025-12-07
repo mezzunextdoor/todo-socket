@@ -1,0 +1,272 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.Socket;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.List;
+
+public class ToDoClient extends JFrame {
+
+    private String userName;
+    private String viewingUser;
+    private Map<String, List<String>> todoMap = new HashMap<>();
+
+    private JPanel mainPanel;
+    private JPanel userListPanel;
+    private JTextField inputField;
+    private BufferedReader in;
+    private PrintWriter out;
+    private JLabel dateLabel;
+
+    public ToDoClient(String userName, Socket socket) {
+        this.userName = userName;
+        this.viewingUser = userName;
+
+        try {
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+
+        setTitle("🌸 ToDoMate - " + userName);
+        setSize(800, 700);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout());
+
+        initUI();      // 🔹 mainPanel, userListPanel 등 초기화
+        listenServer(); // 🔹 서버 수신 쓰레드 시작
+
+        send("LOGIN:" + userName);
+    }
+
+    private void initUI() {
+        // 🔹 상단: 날짜 + 캘린더 버튼
+        JPanel topPanel = new JPanel(new BorderLayout());
+        dateLabel = new JLabel(formatDate(new Date()), SwingConstants.CENTER);
+        dateLabel.setFont(new Font("맑은 고딕", Font.BOLD, 16));
+
+        JButton calBtn = new JButton("📆");
+        calBtn.setMargin(new Insets(3, 8, 3, 8));
+        calBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                DatePickerDialog dialog = new DatePickerDialog(ToDoClient.this);
+                Date selected = dialog.getSelectedDate();
+                if (selected != null) {
+                    dateLabel.setText(formatDate(selected));
+                }
+            }
+        });
+
+        topPanel.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+        topPanel.add(dateLabel, BorderLayout.CENTER);
+        topPanel.add(calBtn, BorderLayout.EAST);
+
+        // 🔹 왼쪽: 사용자 목록
+        userListPanel = new JPanel();
+        userListPanel.setLayout(new BoxLayout(userListPanel, BoxLayout.Y_AXIS));
+        JScrollPane userScroll = new JScrollPane(userListPanel);
+        userScroll.setPreferredSize(new Dimension(150, 0));
+        userScroll.setBorder(BorderFactory.createTitledBorder("Users"));
+
+        // 🔹 중앙: 투두 리스트
+        mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+        JScrollPane mainScroll = new JScrollPane(mainPanel);
+
+        // 🔹 하단: 입력창 + 추가 버튼
+        JPanel bottomPanel = new JPanel(new BorderLayout());
+        inputField = new JTextField();
+        JButton addBtn = new JButton("추가");
+
+        addBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                String text = inputField.getText().trim();
+                if (!text.isEmpty()) {
+                    send("ADD:" + text);
+                    inputField.setText("");
+                }
+            }
+        });
+
+        bottomPanel.setBorder(BorderFactory.createEmptyBorder(5, 10, 10, 10));
+        bottomPanel.add(inputField, BorderLayout.CENTER);
+        bottomPanel.add(addBtn, BorderLayout.EAST);
+
+        add(topPanel, BorderLayout.NORTH);
+        add(userScroll, BorderLayout.WEST);
+        add(mainScroll, BorderLayout.CENTER);
+        add(bottomPanel, BorderLayout.SOUTH);
+    }
+
+    private String formatDate(Date d) {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy년 MM월 dd일");
+        return sdf.format(d);
+    }
+
+    private void listenServer() {
+        Thread th = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String msg;
+                    while ((msg = in.readLine()) != null) {
+                        if (msg.startsWith("USER_LIST:")) {
+                            final String[] users = msg.substring(10).split(",");
+                            SwingUtilities.invokeLater(new Runnable() {
+                                public void run() {
+                                    updateUserList(users);
+                                }
+                            });
+                        } else if (msg.startsWith("TODO_LIST:")) {
+                            processTodoList(msg.substring(10));
+                        }
+                    }
+                } catch (IOException e) {
+                    e.printStackTrace();
+                }
+            }
+        });
+        th.start();
+    }
+
+    private void processTodoList(String data) {
+        // 형식: TODO_LIST:username:task1;task2;task3
+        String[] parts = data.split(":", 2);
+        if (parts.length < 2) return;
+
+        final String user = parts[0];
+        final String[] tasks = parts[1].split(";");
+
+        List<String> list = new ArrayList<>();
+        for (int i = 0; i < tasks.length; i++) {
+            if (!tasks[i].trim().isEmpty()) {
+                list.add(tasks[i]);
+            }
+        }
+        todoMap.put(user, list);
+
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                refreshTodoList();
+            }
+        });
+    }
+
+    public void refreshTodoList() {
+        if (mainPanel == null) return;
+
+        mainPanel.removeAll();
+
+        List<String> list = todoMap.get(viewingUser);
+        if (list == null) {
+            list = new ArrayList<String>();
+        }
+
+        boolean editable = viewingUser.equals(userName);
+
+        for (int i = 0; i < list.size(); i++) {
+            String task = list.get(i);
+            TodoItemPanel itemPanel = new TodoItemPanel(task, editable, this);
+            mainPanel.add(itemPanel);
+            mainPanel.add(Box.createVerticalStrut(5));
+        }
+
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
+
+    private void updateUserList(String[] users) {
+        userListPanel.removeAll();
+
+        for (int i = 0; i < users.length; i++) {
+            final String user = users[i];
+            if (user.trim().isEmpty()) continue;
+
+            JButton userBtn = new JButton(user);
+            userBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+            userBtn.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    viewingUser = user;
+                    send("VIEW:" + user);
+                    refreshTodoList();
+                }
+            });
+
+            userListPanel.add(userBtn);
+            userListPanel.add(Box.createVerticalStrut(5));
+        }
+
+        userListPanel.revalidate();
+        userListPanel.repaint();
+    }
+
+    public void deleteTask(String content) {
+        send("DEL:" + content);
+    }
+
+    public void toggleTask(String original, String updated) {
+        send("DONE:" + original + ";" + updated);
+    }
+
+    private void send(String msg) {
+        if (out != null) {
+            out.println(msg);
+        }
+    }
+
+    // 🔹 날짜 선택 팝업 다이얼로그 (JSpinner)
+    private static class DatePickerDialog extends JDialog {
+        private Date selectedDate;
+        private JSpinner spinner;
+
+        public DatePickerDialog(JFrame parent) {
+            super(parent, "날짜 선택", true);
+            setLayout(new BorderLayout());
+            setSize(250, 120);
+            setLocationRelativeTo(parent);
+
+            spinner = new JSpinner(new SpinnerDateModel(new Date(), null, null, Calendar.DAY_OF_MONTH));
+            JSpinner.DateEditor editor = new JSpinner.DateEditor(spinner, "yyyy-MM-dd");
+            spinner.setEditor(editor);
+
+            JPanel centerPanel = new JPanel();
+            centerPanel.add(spinner);
+
+            JButton okBtn = new JButton("확인");
+            JButton cancelBtn = new JButton("취소");
+
+            okBtn.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    selectedDate = (Date) spinner.getValue();
+                    dispose();
+                }
+            });
+
+            cancelBtn.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    selectedDate = null;
+                    dispose();
+                }
+            });
+
+            JPanel bottomPanel = new JPanel();
+            bottomPanel.add(okBtn);
+            bottomPanel.add(cancelBtn);
+
+            add(centerPanel, BorderLayout.CENTER);
+            add(bottomPanel, BorderLayout.SOUTH);
+
+            setVisible(true);
+        }
+
+        public Date getSelectedDate() {
+            return selectedDate;
+        }
+    }
+}

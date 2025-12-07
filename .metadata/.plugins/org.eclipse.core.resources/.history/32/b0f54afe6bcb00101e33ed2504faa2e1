@@ -1,0 +1,31 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+
+public class TodoItemPanel extends JPanel {
+
+    private String taskText;
+    private JCheckBox checkBox;
+    private JButton deleteButton;
+
+    public TodoItemPanel(String taskText, boolean editable, ToDoClient client) {
+        this.taskText = taskText;
+        setLayout(new BorderLayout());
+        setBorder(new EmptyBorder(3, 5, 3, 5));
+
+        checkBox = new JCheckBox(taskText);
+        checkBox.setEnabled(editable);
+        checkBox.setFont(new Font("Dialog", Font.PLAIN, 14));
+        checkBox.addActionListener(e -> client.toggleTask(taskText, checkBox.isSelected()));
+
+        deleteButton = new JButton("❌");
+        deleteButton.setPreferredSize(new Dimension(45, 28));
+        deleteButton.setVisible(editable);
+        deleteButton.addActionListener(e -> client.deleteTask(taskText));
+
+        add(checkBox, BorderLayout.CENTER);
+        add(deleteButton, BorderLayout.EAST);
+    }
+}

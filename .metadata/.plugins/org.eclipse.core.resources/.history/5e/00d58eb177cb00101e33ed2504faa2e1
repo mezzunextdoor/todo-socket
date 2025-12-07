@@ -1,0 +1,30 @@
+package client;
+
+public class MessageProtocol {
+    public static final String CMD_ADD = "ADD:";    
+    public static final String CMD_DEL = "DEL:";      
+    public static final String CMD_LIST = "LIST:";
+    public static final String CMD_OK = "OK:";
+    public static final String CMD_ERROR = "ERROR:";
+    
+    // 서버 전송용 형식화 함수
+    public static String formatMessage(String command, String content) {
+        return command + content; 
+    }
+    
+    // 서버 수신용 파싱 함수 (이 구현은 서버와 일치해야 합니다)
+    public static String[] parseCommand(String message) {
+        // TODO: 서버와 주고받는 모든 명령어를 정확히 파싱하도록 구현해야 합니다.
+        // 현재는 간단한 예시로 대체합니다.
+        if (message.length() < 4) return new String[] {"", message};
+        
+        String command = message.substring(0, 4);
+        String content = message.substring(4);
+        
+        if (command.endsWith(":")) { // ADD:, DEL:, LIST:, OK:, ERROR: 등
+             return new String[] {command, content};
+        }
+        return new String[] {"", message};
+    }
+}
+

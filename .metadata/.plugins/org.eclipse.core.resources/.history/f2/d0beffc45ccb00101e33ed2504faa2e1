@@ -1,0 +1,144 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionListener;
+import java.awt.event.ActionEvent;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+public class CalendarPopup extends JDialog implements ActionListener {
+    
+    private LocalDate displayDate; 
+    private JPanel calendarGridPanel;
+    private JButton todayButton;
+    private JButton prevMonthButton;
+    private JButton nextMonthButton;
+    private JLabel monthYearLabel;
+    
+    private DatePickerCallback callback; 
+    
+    // ToDoClient의 폰트 상수를 재정의
+    private final Font CALENDAR_FONT = new Font("Malgun Gothic", Font.PLAIN, 12);
+    private final Color ACCENT_COLOR = new Color(0, 102, 204); 
+    private final Color UNSELECTED_BTN_BG = new Color(230, 230, 230); 
+    private final Font DATE_BTN_FONT = new Font("Malgun Gothic", Font.PLAIN, 13);
+
+    public interface DatePickerCallback {
+        void onDateSelected(LocalDate date);
+    }
+
+    public CalendarPopup(JFrame parent, LocalDate initialDate) {
+        super(parent, "날짜 선택", true);
+        this.displayDate = initialDate.withDayOfMonth(1); 
+        
+        setLayout(new BorderLayout(5, 5));
+        
+        // --- 1. 상단 네비게이션 ---
+        JPanel navPanel = new JPanel(new BorderLayout(10, 0));
+        navPanel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+        
+        monthYearLabel = new JLabel();
+        monthYearLabel.setFont(new Font("Malgun Gothic", Font.BOLD, 14));
+        monthYearLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        
+        prevMonthButton = new JButton("◀");
+        nextMonthButton = new JButton("▶");
+        
+        prevMonthButton.addActionListener(this);
+        nextMonthButton.addActionListener(this);
+        
+        navPanel.add(prevMonthButton, BorderLayout.WEST);
+        navPanel.add(monthYearLabel, BorderLayout.CENTER);
+        navPanel.add(nextMonthButton, BorderLayout.EAST);
+        
+        add(navPanel, BorderLayout.NORTH);
+        
+        // --- 2. 달력 그리드 ---
+        calendarGridPanel = new JPanel(new GridLayout(0, 7, 5, 5));
+        calendarGridPanel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+        add(calendarGridPanel, BorderLayout.CENTER);
+        
+        // --- 3. 하단 오늘 날짜 버튼 ---
+        todayButton = new JButton("오늘 날짜: " + initialDate.format(DateTimeFormatter.ofPattern("M월 d일")));
+        todayButton.addActionListener(e -> selectDate(LocalDate.now()));
+        add(todayButton, BorderLayout.SOUTH);
+
+        renderCalendar();
+        pack(); 
+        setResizable(false);
+    }
+    
+    public void setCallback(DatePickerCallback callback) {
+        this.callback = callback;
+    }
+
+    private void renderCalendar() {
+        calendarGridPanel.removeAll();
+        
+        // 월/년 업데이트
+        monthYearLabel.setText(displayDate.getYear() + "년 " + displayDate.getMonthValue() + "월");
+        
+        // 1. 요일 헤더 (일, 월, 화...)
+        String[] fixedDayNames = {"일", "월", "화", "수", "목", "금", "토"};
+        for (String dayName : fixedDayNames) {
+            JLabel dayLabel = new JLabel(dayName, SwingConstants.CENTER);
+            dayLabel.setFont(CALENDAR_FONT);
+            calendarGridPanel.add(dayLabel);
+        }
+        
+        // 2. 날짜 채우기
+        LocalDate firstDayOfMonth = displayDate.withDayOfMonth(1);
+        int daysInMonth = displayDate.lengthOfMonth();
+        DayOfWeek startDayOfWeek = firstDayOfMonth.getDayOfWeek();
+        int firstDayOffset = startDayOfWeek.getValue() % 7; 
+
+        for (int i = 0; i < firstDayOffset; i++) {
+            calendarGridPanel.add(new JLabel("")); 
+        }
+
+        // 3. 날짜 버튼 추가
+        for (int day = 1; day <= daysInMonth; day++) {
+            LocalDate date = firstDayOfMonth.withDayOfMonth(day);
+            JButton dateBtn = new JButton(String.valueOf(day));
+            
+            dateBtn.setFont(DATE_BTN_FONT);
+            dateBtn.setPreferredSize(new Dimension(38, 35)); 
+            dateBtn.setMargin(new Insets(0, 0, 0, 0)); 
+
+            // 오늘 날짜 스타일
+            if (date.isEqual(LocalDate.now())) {
+                dateBtn.setBackground(new Color(255, 240, 240)); 
+            } else {
+                dateBtn.setBackground(Color.WHITE);
+            }
+            
+            // 이벤트 리스너: 날짜 선택 후 팝업 닫기
+            dateBtn.addActionListener(e -> selectDate(date));
+            calendarGridPanel.add(dateBtn);
+        }
+        
+        calendarGridPanel.revalidate();
+        calendarGridPanel.repaint();
+        pack(); 
+    }
+    
+    private void selectDate(LocalDate date) {
+        if (callback != null) {
+            callback.onDateSelected(date);
+        }
+        this.dispose(); // 선택 후 팝업 창 닫기
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        if (e.getSource() == prevMonthButton) {
+            displayDate = displayDate.minusMonths(1);
+        } else if (e.getSource() == nextMonthButton) {
+            displayDate = displayDate.plusMonths(1);
+        }
+        renderCalendar();
+    }
+}

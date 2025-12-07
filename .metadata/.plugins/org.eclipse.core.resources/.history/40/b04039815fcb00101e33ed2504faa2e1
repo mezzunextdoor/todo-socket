@@ -1,0 +1,103 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionListener;
+import java.awt.event.ActionEvent;
+
+import com.formdev.flatlaf.intellijthemes.materialthemeuilite.FlatMaterialLighterIJTheme;
+
+public class LoginFrame extends JFrame implements ActionListener {
+    
+    private JTextField nicknameField;
+    private JButton loginButton;
+
+    // 파스텔 디자인 팔레트
+    private final Font MAIN_FONT = new Font("Malgun Gothic", Font.PLAIN, 14);
+    private final Color BG_MAIN = new Color(250, 248, 255);  // 전체 배경 파스텔 라일락
+    private final Color PANEL_BG = new Color(245, 242, 255); // 메인 패널 배경
+    private final Color BTN_COLOR = new Color(220, 210, 255); // 파스텔 보라 버튼
+    private final Color BTN_TEXT = new Color(60, 50, 80);     // 진보라 텍스트
+
+    public LoginFrame() {
+
+        // FlatLaf 파스텔 테마 적용
+        FlatMaterialLighterIJTheme.setup();
+
+        super.setTitle("사용자 닉네임 입력");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(360, 220);
+        setLocationRelativeTo(null);
+
+        // 메인 패널
+        JPanel mainPanel = new JPanel(new GridBagLayout());
+        mainPanel.setBackground(PANEL_BG);
+
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(12, 12, 12, 12);
+
+        // 타이틀
+        JLabel titleLabel = new JLabel("이름을 입력하세요.");
+        titleLabel.setFont(new Font("Malgun Gothic", Font.BOLD, 16));
+        titleLabel.setForeground(new Color(80, 70, 110));
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.gridwidth = 2;
+        mainPanel.add(titleLabel, gbc);
+
+        // 닉네임 입력창
+        nicknameField = new JTextField(18);
+        nicknameField.setFont(MAIN_FONT);
+        nicknameField.setBackground(Color.WHITE);
+        nicknameField.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(200, 190, 230), 1),
+            BorderFactory.createEmptyBorder(6, 6, 6, 6)
+        ));
+        gbc.gridy = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        mainPanel.add(nicknameField, gbc);
+
+        // 버튼
+        loginButton = new JButton("시작하기");
+        loginButton.setFont(MAIN_FONT);
+        loginButton.setBackground(BTN_COLOR);
+        loginButton.setForeground(BTN_TEXT);
+        loginButton.setFocusPainted(false);
+        loginButton.setBorder(BorderFactory.createEmptyBorder(6, 20, 6, 20));
+        loginButton.setPreferredSize(new Dimension(150, 35));
+
+        gbc.gridy = 2;
+        gbc.fill = GridBagConstraints.NONE;
+        mainPanel.add(loginButton, gbc);
+
+        loginButton.addActionListener(this);
+
+        add(mainPanel);
+        setVisible(true);
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        if (e.getSource() == loginButton) {
+            String nickname = nicknameField.getText().trim();
+
+            if (!nickname.isEmpty()) {
+                this.setVisible(false);
+
+                SwingUtilities.invokeLater(() -> {
+                    ToDoClient clientUI = new ToDoClient(nickname);
+                    clientUI.send("USER:", nickname);
+                });
+
+                this.dispose();
+            } else {
+                JOptionPane.showMessageDialog(
+                    this, 
+                    "닉네임을 입력해주세요.", 
+                    "경고", 
+                    JOptionPane.WARNING_MESSAGE
+                );
+            }
+        }
+    }
+}

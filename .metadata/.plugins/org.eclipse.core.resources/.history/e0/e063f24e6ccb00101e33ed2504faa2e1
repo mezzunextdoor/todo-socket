@@ -1,0 +1,96 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.net.Socket;
+
+public class LoginFrame extends JFrame {
+
+    private JTextField nameField;
+
+    // 서버 정보는 화면에 안 보이고, 내부에서만 사용
+    private static final String SERVER_IP = "127.0.0.1";
+    private static final int SERVER_PORT = 9190;
+
+    public LoginFrame() {
+        setTitle("ToDoMate 로그인");
+        setSize(360, 230);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        // 메인 배경 패널 (파스텔톤 느낌)
+        JPanel bg = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                int w = getWidth();
+                int h = getHeight();
+                Color c1 = new Color(248, 237, 255); // 연보라
+                Color c2 = new Color(224, 242, 255); // 연하늘
+                GradientPaint gp = new GradientPaint(0, 0, c1, w, h, c2);
+                g2.setPaint(gp);
+                g2.fillRect(0, 0, w, h);
+                g2.dispose();
+            }
+        };
+        bg.setLayout(new GridBagLayout());
+        setContentPane(bg);
+
+        JPanel card = new JPanel();
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        card.setBorder(new EmptyBorder(20, 20, 20, 20));
+        card.setOpaque(false); // FlatLaf 카드 느낌 살리려면 true 주고 색 지정해도 됨
+
+        JLabel titleLabel = new JLabel("ToDoMate");
+        titleLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        titleLabel.setFont(titleLabel.getFont().deriveFont(Font.BOLD, 22f));
+
+        JLabel subLabel = new JLabel("닉네임을 입력하고 접속하세요");
+        subLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        subLabel.setFont(subLabel.getFont().deriveFont(13f));
+
+        JPanel namePanel = new JPanel(new BorderLayout(5, 0));
+        namePanel.setOpaque(false);
+        JLabel nameLabel = new JLabel("닉네임");
+        nameField = new JTextField(15);
+        namePanel.add(nameLabel, BorderLayout.WEST);
+        namePanel.add(nameField, BorderLayout.CENTER);
+
+        JButton connectBtn = new JButton("접속하기");
+        connectBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
+        connectBtn.addActionListener(e -> doLogin());
+
+        card.add(titleLabel);
+        card.add(Box.createVerticalStrut(4));
+        card.add(subLabel);
+        card.add(Box.createVerticalStrut(15));
+        card.add(namePanel);
+        card.add(Box.createVerticalStrut(15));
+        card.add(connectBtn);
+
+        bg.add(card, new GridBagConstraints());
+    }
+
+    private void doLogin() {
+        String name = nameField.getText().trim();
+        if (name.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "닉네임을 입력해 주세요.", "알림",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
+        try {
+            Socket socket = new Socket(SERVER_IP, SERVER_PORT);
+            ToDoClient client = new ToDoClient(name, socket);
+            client.setVisible(true);
+            dispose();
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            JOptionPane.showMessageDialog(this,
+                    "서버에 접속할 수 없습니다.\nIP/포트 또는 서버 상태를 확인하세요.",
+                    "접속 실패", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+}

@@ -1,0 +1,113 @@
+package server;
+
+import java.io.*;
+import java.net.*;
+import java.time.LocalDate;
+import java.util.*;
+
+public class Server {
+    private static final int PORT = 9190;
+
+    // 사용자별 날짜별 할 일 저장
+    private static Map<String, Map<String, List<String>>> userTodo = Collections.synchronizedMap(new HashMap<>());
+    private static List<ClientHandler> clientList = Collections.synchronizedList(new ArrayList<>());
+
+    public static void main(String[] args) {
+        System.out.println("🖥 To-Do 서버 시작 (PORT: " + PORT + ")");
+        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
+            while (true) {
+                Socket socket = serverSocket.accept();
+                ClientHandler handler = new ClientHandler(socket);
+                clientList.add(handler);
+                handler.start();
+            }
+        } catch (IOException e) {
+            System.out.println("💥 서버 오류: " + e.getMessage());
+        }
+    }
+
+    static class ClientHandler extends Thread {
+        private Socket socket;
+        private BufferedReader in;
+        private PrintWriter out;
+        private String userName = "Anonymous";
+
+        public ClientHandler(Socket socket) {
+            this.socket = socket;
+            try {
+                in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                out = new PrintWriter(socket.getOutputStream(), true);
+            } catch (IOException e) {
+                System.out.println("❌ 입출력 스트림 생성 실패: " + e.getMessage());
+            }
+        }
+
+        @Override
+        public void run() {
+            try {
+                out.println("INFO: 서버 연결 성공!");
+
+                String msg;
+                while ((msg = in.readLine()) != null) {
+                    if (msg.startsWith("USER:")) {
+                        userName = msg.substring(5).trim();
+                        userTodo.putIfAbsent(userName, new HashMap<>());
+                        broadcastUserList();
+                    } else if (msg.startsWith("ADD:")) {
+                        String[] parts = msg.substring(4).split(";", 2);
+                        String date = parts[0];
+                        String task = parts[1];
+                        userTodo.putIfAbsent(userName, new HashMap<>());
+                        userTodo.get(userName).putIfAbsent(date, new ArrayList<>());
+                        userTodo.get(userName).get(date).add("[ ] " + task);
+                        broadcastTodo();
+                    } else if (msg.startsWith("DEL:")) {
+                        String[] parts = msg.substring(4).split(";", 2);
+                        String date = parts[0];
+                        String task = parts[1];
+                        List<String> list = userTodo.get(userName).get(date);
+                        if (list != null) list.removeIf(t -> t.contains(task));
+                        broadcastTodo();
+                    } else if (msg.startsWith("DONE:")) {
+                        String[] parts = msg.substring(5).split(";", 2);
+                        String date = parts[0];
+                        String task = parts[1];
+                        List<String> list = userTodo.get(userName).get(date);
+                        if (list != null) {
+                            for (int i = 0; i < list.size(); i++) {
+                                if (list.get(i).contains(task)) {
+                                    if (list.get(i).startsWith("[x]"))
+                                        list.set(i, list.get(i).replace("[x]", "[ ]"));
+                                    else
+                                        list.set(i, list.get(i).replace("[ ]", "[x]"));
+                                }
+                            }
+                        }
+                        broadcastTodo();
+                    }
+                }
+            } catch (IOException e) {
+                System.out.println("⚠ 클라이언트 연결 종료: " + userName);
+            } finally {
+                try {
+                    socket.close();
+                    clientList.remove(this);
+                    broadcastUserList();
+                } catch (IOException ignored) {}
+            }
+        }
+
+        private void broadcastUserList() {
+            String users = String.join(",", userTodo.keySet());
+            for (ClientHandler client : clientList) {
+                client.out.println("USER_LIST:" + users);
+            }
+        }
+
+        private void broadcastTodo() {
+            for (ClientHandler client : clientList) {
+                client.out.println("TODO_UPDATE");
+            }
+        }
+    }
+}

@@ -1,0 +1,145 @@
+package client;
+
+import java.io.*;
+import java.net.*;
+import javax.swing.*;
+import java.util.*;
+import org.json.JSONObject;
+import org.json.JSONArray;
+
+/**
+ * 클라이언트 통신 담당 클래스
+ * - 서버에 연결
+ * - 닉네임 전송
+ * - 메시지(JSON) 송수신
+ * - MainFrame에 데이터 전달
+ */
+public class ToDoClient {
+
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    private String nickname;
+    private MainFrame mainFrame;
+
+    private final String SERVER_IP = "127.0.0.1";  // 필요 시 변경
+    private final int SERVER_PORT = 9190;
+
+    public ToDoClient(String nickname) {
+        this.nickname = nickname;
+        connectToServer();
+    }
+
+    /**
+     * 서버 연결 시도
+     */
+    private void connectToServer() {
+        try {
+            socket = new Socket(SERVER_IP, SERVER_PORT);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "UTF-8"));
+            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "UTF-8"), true);
+
+            // 🔹 최초 닉네임 전송
+            out.println(nickname);
+
+            // 🔹 UI 실행
+            SwingUtilities.invokeLater(() -> {
+                mainFrame = new MainFrame(this, nickname);
+            });
+
+            // 🔹 메시지 수신 쓰레드 시작
+            new Thread(this::listenMessages).start();
+
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(null,
+                "서버에 연결할 수 없습니다.\n서버가 실행 중인지 확인하세요.",
+                "연결 실패", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /**
+     * 서버 → 클라이언트 메시지 수신
+     */
+    private void listenMessages() {
+        try {
+            String msg;
+            while ((msg = in.readLine()) != null) {
+                processMessage(msg);
+            }
+        } catch (IOException e) {
+            System.out.println("❌ 서버 연결 종료됨");
+        }
+    }
+
+    /**
+     * 메시지(JSON) 유형별 처리
+     */
+    private void processMessage(String jsonMsg) {
+        try {
+            JSONObject json = new JSONObject(jsonMsg);
+            String type = json.getString("type");
+
+            switch (type) {
+                
+                // 👤 사용자 목록 업데이트
+                case "userList" -> {
+                    JSONArray arr = json.getJSONArray("users");
+                    List<String> users = new ArrayList<>();
+                    for (int i = 0; i < arr.length(); i++) {
+                        users.add(arr.getString(i));
+                    }
+                    SwingUtilities.invokeLater(() -> mainFrame.updateUserList(users));
+                }
+
+                // ➕ 할 일 추가
+                case "addTask" -> {
+                    String taskId = json.getString("taskId");
+                    String text = json.getString("content");
+                    String user = json.getString("sender");
+                    boolean completed = json.getBoolean("completed");
+                    SwingUtilities.invokeLater(() -> mainFrame.addTaskItemFromServer(taskId, text, completed, user));
+                }
+
+                // 🗑 할 일 삭제
+                case "deleteTask" -> {
+                    String taskId = json.getString("taskId");
+                    SwingUtilities.invokeLater(() -> mainFrame.removeTaskItem(taskId));
+                }
+
+                // ✏ 수정
+                case "editTask" -> {
+                    String taskId = json.getString("taskId");
+                    String newText = json.getString("content");
+                    SwingUtilities.invokeLater(() -> mainFrame.editTaskItem(taskId, newText));
+                }
+
+                // ✓ 완료 상태 변경
+                case "toggleTask" -> {
+                    String taskId = json.getString("taskId");
+                    boolean completedState = json.getBoolean("completed");
+                    SwingUtilities.invokeLater(() -> mainFrame.toggleTaskItem(taskId, completedState));
+                }
+            }
+
+        } catch (Exception e) {
+            System.out.println("⚠ JSON 파싱 실패: " + jsonMsg);
+        }
+    }
+
+    /**
+     * 클라이언트 → 서버 메시지 전송
+     */
+    public void sendMessage(String jsonMsg) {
+        out.println(jsonMsg);
+    }
+
+    /**
+     * 종료 처리
+     */
+    public void close() {
+        try {
+            socket.close();
+        } catch (IOException e) {}
+    }
+}

@@ -1,0 +1,98 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.DayOfWeek;
+import java.util.ArrayList;
+import java.util.List;
+
+public class CalendarPopup extends JDialog {
+
+    private YearMonth currentMonth;
+
+    public interface OnDateSelectedListener {
+        void onDateSelected(LocalDate date);
+    }
+
+    public CalendarPopup(JFrame parent, OnDateSelectedListener listener) {
+        super(parent, "📅 날짜 선택", true);
+        this.currentMonth = YearMonth.now();
+
+        setSize(350, 380);
+        setLocationRelativeTo(parent);
+        setLayout(new BorderLayout(10, 10));
+        getContentPane().setBackground(Color.WHITE);
+
+        add(createHeaderPanel(), BorderLayout.NORTH);
+        add(createCalendarPanel(listener), BorderLayout.CENTER);
+        add(createBottomPanel(), BorderLayout.SOUTH);
+    }
+
+    private JPanel createHeaderPanel() {
+        JPanel header = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        header.setBackground(Color.WHITE);
+
+        JLabel title = new JLabel(currentMonth.getYear() + "년 " + currentMonth.getMonthValue() + "월");
+        title.setFont(new Font("SansSerif", Font.BOLD, 16));
+        header.add(title);
+
+        return header;
+    }
+
+    private JPanel createCalendarPanel(OnDateSelectedListener listener) {
+        JPanel panel = new JPanel(new GridLayout(0, 7, 4, 4));
+        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        panel.setBackground(Color.WHITE);
+
+        // 🔹 요일 표시
+        String[] days = {"월", "화", "수", "목", "금", "토", "일"};
+        for (String d : days) {
+            JLabel label = new JLabel(d, SwingConstants.CENTER);
+            label.setFont(new Font("SansSerif", Font.BOLD, 13));
+            label.setForeground(d.equals("토") || d.equals("일") ? Color.RED : Color.BLACK);
+            panel.add(label);
+        }
+
+        LocalDate first = currentMonth.atDay(1);
+        int startDay = (first.getDayOfWeek().getValue());  // 1=월, 7=일
+
+        // 🔹 이전달 빈칸 추가
+        for (int i = 1; i < startDay; i++) {
+            panel.add(new JLabel(""));
+        }
+
+        // 🔹 날짜 버튼 생성
+        int lastDay = currentMonth.lengthOfMonth();
+        for (int day = 1; day <= lastDay; day++) {
+            LocalDate date = currentMonth.atDay(day);
+            JButton btn = new JButton(String.valueOf(day));
+            btn.setFocusPainted(false);
+            btn.putClientProperty("JButton.buttonType", "square");
+            btn.setBackground(Color.WHITE);
+
+            btn.addActionListener(e -> {
+                listener.onDateSelected(date);
+                dispose();
+            });
+
+            panel.add(btn);
+        }
+
+        return panel;
+    }
+
+    private JPanel createBottomPanel() {
+        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        bottom.setBackground(Color.WHITE);
+
+        JButton closeBtn = new JButton("닫기");
+        closeBtn.putClientProperty("JButton.buttonType", "roundRect");
+        closeBtn.setPreferredSize(new Dimension(70, 30));
+        closeBtn.addActionListener(e -> dispose());
+
+        bottom.add(closeBtn);
+        return bottom;
+    }
+}

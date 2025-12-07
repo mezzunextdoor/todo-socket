@@ -1,0 +1,191 @@
+package client;
+
+import com.formdev.flatlaf.FlatLightLaf;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.Socket;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Collections;
+
+public class ToDoClient extends JFrame {
+    private String username;
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    private JPanel mainPanel;
+    private JPanel todoListPanel;
+    private JTextField tfInput;
+    private JButton btnAdd;
+    private JComboBox<String> cbUserList;
+    private JButton btnPrev, btnNext;
+    private JLabel lblDate;
+
+    private Map<String, List<String>> userTodoData = new HashMap<>();
+    private List<String> currentTodoList = new ArrayList<>();
+    private int page = 0;
+    private int itemsPerPage = 5;
+
+    public ToDoClient(String username) {
+        this.username = username;
+        setTitle("ToDoMate - " + username);
+        setSize(500, 600);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        mainPanel = new JPanel(new BorderLayout());
+        mainPanel.setBackground(new Color(255, 250, 240)); // 연한 베이지
+        add(mainPanel);
+
+        // 상단: 날짜 라벨 + 사용자 목록
+        JPanel topPanel = new JPanel(new BorderLayout());
+        topPanel.setBackground(new Color(255, 250, 240));
+
+        lblDate = new JLabel(LocalDate.now().toString(), SwingConstants.CENTER);
+        lblDate.setFont(new Font("맑은 고딕", Font.BOLD, 16));
+        lblDate.setBorder(new EmptyBorder(10,0,10,0));
+        topPanel.add(lblDate, BorderLayout.NORTH);
+
+        cbUserList = new JComboBox<>();
+        cbUserList.addItem(username); // 기본 자신
+        topPanel.add(cbUserList, BorderLayout.SOUTH);
+
+        mainPanel.add(topPanel, BorderLayout.NORTH);
+
+        // 중앙: Todo 목록
+        todoListPanel = new JPanel();
+        todoListPanel.setLayout(new BoxLayout(todoListPanel, BoxLayout.Y_AXIS));
+        JScrollPane scrollPane = new JScrollPane(todoListPanel);
+        mainPanel.add(scrollPane, BorderLayout.CENTER);
+
+        // 하단: 입력창 + 추가 버튼
+        JPanel inputPanel = new JPanel(new BorderLayout(5,5));
+        inputPanel.setBackground(new Color(255, 250, 240));
+        tfInput = new JTextField();
+        btnAdd = new JButton("추가");
+        btnAdd.setBackground(new Color(144, 238, 144));
+        btnAdd.setFocusPainted(false);
+        inputPanel.add(tfInput, BorderLayout.CENTER);
+        inputPanel.add(btnAdd, BorderLayout.EAST);
+        mainPanel.add(inputPanel, BorderLayout.SOUTH);
+
+        // 버튼 이벤트
+        btnAdd.addActionListener(e -> {
+            String task = tfInput.getText().trim();
+            if(!task.isEmpty()) {
+                send("ADD:" + task);
+                tfInput.setText("");
+            }
+        });
+
+        // 서버 연결
+        connectToServer();
+
+        // 사용자 선택 시 페이지 초기화 후 목록 업데이트
+        cbUserList.addActionListener(e -> {
+            page = 0;
+            updateTodoList();
+        });
+    }
+
+    private void connectToServer() {
+        try {
+            socket = new Socket("localhost", 9190);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
+
+            send("USER:" + username);
+
+            // 서버에서 데이터 읽기
+            new Thread(() -> {
+                try {
+                    String msg;
+                    while ((msg = in.readLine()) != null) {
+                        processServerMessage(msg);
+                    }
+                } catch (IOException e) {
+                    e.printStackTrace();
+                }
+            }).start();
+
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void send(String msg) {
+        if(out != null) {
+            out.println(msg);
+        }
+    }
+
+    private void processServerMessage(String msg) {
+        if(msg.startsWith("LIST_BY_DATE:")) {
+            String[] tasks = msg.substring("LIST_BY_DATE:".length()).split(",");
+            currentTodoList = new ArrayList<>(Arrays.asList(tasks));
+            SwingUtilities.invokeLater(this::updateTodoList);
+        }
+    }
+
+    private void updateTodoList() {
+        todoListPanel.removeAll();
+
+        int start = page * itemsPerPage;
+        int end = Math.min(start + itemsPerPage, currentTodoList.size());
+        for(int i=start; i<end; i++) {
+            String taskText = currentTodoList.get(i);
+            JPanel itemPanel = new JPanel(new BorderLayout());
+            itemPanel.setBackground(new Color(255, 240, 245));
+            itemPanel.setBorder(new EmptyBorder(5,5,5,5));
+
+            JCheckBox cbTask = new JCheckBox(taskText);
+            cbTask.setBackground(new Color(255, 240, 245));
+
+            JButton btnDel = new JButton("삭제");
+            btnDel.setBackground(new Color(255, 182, 193));
+            btnDel.setFocusPainted(false);
+
+            // 이벤트 핸들러
+            cbTask.addActionListener(new ActionListener() {
+                String t = taskText;
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    if(cbTask.isSelected()) send("DONE:" + t);
+                    else send("DONE:" + t);
+                }
+            });
+
+            btnDel.addActionListener(new ActionListener() {
+                String t = taskText;
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    send("DEL:" + t);
+                }
+            });
+
+            itemPanel.add(cbTask, BorderLayout.CENTER);
+            itemPanel.add(btnDel, BorderLayout.EAST);
+            todoListPanel.add(itemPanel);
+        }
+
+        todoListPanel.revalidate();
+        todoListPanel.repaint();
+    }
+
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel(new FlatLightLaf());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
+    }
+}

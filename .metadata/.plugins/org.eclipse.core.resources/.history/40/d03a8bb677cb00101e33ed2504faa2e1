@@ -1,0 +1,75 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.*;
+import java.awt.*;
+import java.awt.event.*;
+
+public class TodoItemPanel extends JPanel {
+
+    private String originalText;
+    private String pureText;
+    private JCheckBox checkBox;
+    private JButton deleteBtn;
+    private ToDoClient client;
+    private boolean editable;
+
+    public TodoItemPanel(String text, boolean editable, ToDoClient client) {
+        this.originalText = text;
+        this.client = client;
+        this.editable = editable;
+
+        setLayout(new BorderLayout());
+        setBorder(new CompoundBorder(
+                new LineBorder(new Color(220, 220, 220), 1, true),
+                new EmptyBorder(5, 8, 5, 8)
+        ));
+        setBackground(Color.white);
+
+        boolean done = text.startsWith("[x] ");
+        
+        if (text.startsWith("[x] ") || text.startsWith("[ ] ")) {
+            pureText = text.substring(4);
+        } else {
+            pureText = text;
+        }
+
+        checkBox = new JCheckBox(pureText, done);
+        checkBox.setEnabled(editable);
+
+        deleteBtn = new JButton("삭제");
+        deleteBtn.setEnabled(editable);
+
+        // 🔹 체크박스 상태 토글 (완료/미완료)
+        checkBox.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if (!editable) return;
+
+                boolean nowDone = checkBox.isSelected();
+                String updated = (nowDone ? "[x] " : "[ ] ") + pureText;
+                client.toggleTask(originalText, updated);
+                originalText = updated; // 업데이트된 값 저장
+            }
+        });
+
+        // 🔹 삭제 버튼
+        deleteBtn.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if (!editable) return;
+
+                int result = JOptionPane.showConfirmDialog(
+                        TodoItemPanel.this,
+                        "'" + pureText + "' 삭제할까?",
+                        "확인",
+                        JOptionPane.YES_NO_OPTION
+                );
+                if (result == JOptionPane.YES_OPTION) {
+                    client.deleteTask(originalText);
+                }
+            }
+        });
+
+        add(checkBox, BorderLayout.CENTER);
+        add(deleteBtn, BorderLayout.EAST);
+    }
+}

@@ -1,0 +1,117 @@
+package client;
+
+import com.formdev.flatlaf.FlatClientProperties;
+import javax.swing.*;
+import java.awt.*;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.DayOfWeek;
+
+public class CalendarPopup extends JDialog {
+
+    private YearMonth currentMonth;
+
+    public interface OnDateSelectedListener {
+        void onDateSelected(LocalDate date);
+    }
+
+    public CalendarPopup(JFrame parent, OnDateSelectedListener listener) {
+        super(parent, "📅 날짜 선택", true);
+        this.currentMonth = YearMonth.now();
+
+        setSize(420, 420);
+        setLocationRelativeTo(parent);
+        setLayout(new BorderLayout(10, 10));
+        getContentPane().setBackground(new Color(250, 248, 255)); // 은은한 보라빛
+
+        add(createHeaderPanel(), BorderLayout.NORTH);
+        add(createCalendarPanel(listener), BorderLayout.CENTER);
+        add(createBottomPanel(), BorderLayout.SOUTH);
+    }
+
+    /** 🔹 상단 월/년도 표시 + 다음/이전 버튼 */
+    private JPanel createHeaderPanel() {
+        JPanel header = new JPanel();
+        header.setBackground(new Color(245, 242, 255));
+        header.setLayout(new FlowLayout(FlowLayout.CENTER, 15, 10));
+
+        JLabel title = new JLabel(currentMonth.getYear() + "년 " + currentMonth.getMonthValue() + "월");
+        title.setFont(new Font("SansSerif", Font.BOLD, 18));
+        title.setForeground(new Color(60, 50, 110));
+
+        header.add(title);
+        return header;
+    }
+
+    /** 🔹 달력 버튼 + 디자인 */
+    private JPanel createCalendarPanel(OnDateSelectedListener listener) {
+        JPanel panel = new JPanel(new GridLayout(0, 7, 6, 6));
+        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        panel.setBackground(Color.WHITE);
+
+        // 🔹 요일 헤더 (예쁜 스타일)
+        String[] days = {"월", "화", "수", "목", "금", "토", "일"};
+        for (String d : days) {
+            JLabel label = new JLabel(d, SwingConstants.CENTER);
+            label.setFont(new Font("SansSerif", Font.BOLD, 13));
+            label.setOpaque(true);
+            label.setBackground(new Color(230, 225, 255));
+            label.setForeground(d.equals("토") || d.equals("일") ? new Color(180, 40, 40) : new Color(60, 60, 80));
+            label.setBorder(BorderFactory.createEmptyBorder(5, 0, 5, 0));
+            panel.add(label);
+        }
+
+        LocalDate first = currentMonth.atDay(1);
+        int startDay = first.getDayOfWeek().getValue(); // 월요일=1
+
+        for (int i = 1; i < startDay; i++) {
+            panel.add(new JLabel(""));
+        }
+
+        int lastDay = currentMonth.lengthOfMonth();
+        for (int day = 1; day <= lastDay; day++) {
+            LocalDate date = currentMonth.atDay(day);
+            JButton btn = new JButton(String.valueOf(day));
+
+            // 🎨 버튼 UI FlatLaf 스타일 적용
+            btn.putClientProperty("JButton.buttonType", "roundRect");
+            btn.putClientProperty(FlatClientProperties.STYLE, ""
+                    + "background: #F7F4FF;"
+                    + "hoverBackground: #E3DBFF;"
+                    + "pressedBackground: #B4A7FF;"
+                    + "borderColor: #DDD;"
+                    + "arc: 15;");
+            btn.setFocusPainted(false);
+            btn.setFont(new Font("SansSerif", Font.PLAIN, 13));
+
+            btn.addActionListener(e -> {
+                listener.onDateSelected(date);
+                dispose();
+            });
+
+            panel.add(btn);
+        }
+
+        return panel;
+    }
+
+    /** 🔹 닫기 버튼 (FlatLaf 스타일) */
+    private JPanel createBottomPanel() {
+        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
+        bottom.setBackground(new Color(245, 242, 255));
+
+        JButton closeBtn = new JButton("닫기");
+        closeBtn.putClientProperty("JButton.buttonType", "roundRect");
+        closeBtn.putClientProperty(FlatClientProperties.STYLE, ""
+                + "background: #D8D2FF;"
+                + "hoverBackground: #BFB7FF;"
+                + "pressedBackground: #9E96FF;"
+                + "foreground: #3A2E80;"
+                + "arc: 15;");
+        closeBtn.setPreferredSize(new Dimension(80, 32));
+        closeBtn.addActionListener(e -> dispose());
+
+        bottom.add(closeBtn);
+        return bottom;
+    }
+}

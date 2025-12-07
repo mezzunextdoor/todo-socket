@@ -1,0 +1,104 @@
+package client;
+
+import com.formdev.flatlaf.intellijthemes.materialthemeuilite.FlatMaterialLighterIJTheme;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.Socket;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+public class ToDoClient extends JFrame {
+
+    // 통신
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+    private final String userName;
+
+    // UI
+    private JPanel mainPanel;              // 할 일 카드들이 쌓이는 패널
+    private DefaultListModel<String> userListModel;
+    private JList<String> userList;
+    private JTextField inputField;
+    private JButton addButton;
+    private JLabel dateLabel;
+    private JButton calendarButton;
+
+    // 데이터
+    // user -> todo list (서버에서 받은 raw 문자열 "[ ] 할일")
+    private final Map<String, java.util.List<String>> todoMap = new HashMap<>();
+    private String viewingUser;            // 현재 보고 있는 사용자
+    private LocalDate selectedDate = LocalDate.now(); // 달력 선택용 (서버에는 아직 안씀)
+
+    // 색 / 폰트
+    private final Color BG_MAIN  = new Color(250, 248, 255);
+    private final Color BG_PANEL = new Color(245, 242, 255);
+
+    public ToDoClient(String userName) {
+        this.userName = userName;
+        this.viewingUser = userName;
+
+        FlatMaterialLighterIJTheme.setup();
+
+        setTitle("ToDoMate - " + userName);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(700, 550);
+        setLocationRelativeTo(null);
+
+        buildUI();
+        connectServer();
+        setVisible(true);
+    }
+
+    private void buildUI() {
+        getContentPane().setLayout(new BorderLayout());
+        getContentPane().setBackground(BG_MAIN);
+
+        // ===== 상단 (날짜 + 제목 + 달력 버튼) =====
+        JPanel header = new JPanel(new BorderLayout());
+        header.setBackground(BG_PANEL);
+        header.setBorder(new EmptyBorder(10, 15, 10, 15));
+
+        JLabel title = new JLabel("ToDoMate", SwingConstants.LEFT);
+        title.setFont(new Font("Malgun Gothic", Font.BOLD, 20));
+        title.setForeground(new Color(80, 70, 120));
+
+        JPanel datePanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        datePanel.setOpaque(false);
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy년 M월 d일 (E)", java.util.Locale.KOREAN);
+        dateLabel = new JLabel(selectedDate.format(fmt));
+        dateLabel.setFont(new Font("Malgun Gothic", Font.PLAIN, 13));
+
+        calendarButton = new JButton("📅");
+        calendarButton.setMargin(new Insets(2, 8, 2, 8));
+        calendarButton.setFocusPainted(false);
+        calendarButton.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                CalendarPopup popup = new CalendarPopup(ToDoClient.this, selectedDate);
+                popup.setCallback(date -> {
+                    selectedDate = date;
+                    dateLabel.setText(selectedDate.format(fmt));
+                    // 서버에 날짜별 목록 요청 기능을 넣고 싶으면 여기서 프로토콜 추가
+                });
+                popup.setLocationRelativeTo(ToDoClient.this);
+                popup.setVisible(true);
+            }
+        });
+
+        datePanel.add(dateLabel);
+        datePanel.add(calendarButton);
+
+        header.add(title, BorderLayout.WEST);
+        header.add(datePanel, BorderLayout.EAST);
+
+        add(header, BorderLayout.NORTH);
+
+        // ===== 좌측 사용자 목록 =====
+        userListModel = new DefaultListModel<>();
+        userList = new JList<>(userListMo

@@ -1,0 +1,105 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import java.io.IOException;
+import java.net.Socket;
+
+import com.formdev.flatlaf.FlatLightLaf;
+
+public class LoginFrame extends JFrame {
+
+    private JTextField nameField;
+
+    private static final String SERVER_IP = "127.0.0.1";
+    private static final int SERVER_PORT = 9190;
+
+    public LoginFrame() {
+
+        // 🔹 FlatLaf 적용 (프로그램 전체 Look&Feel 자동 적용됨)
+        try {
+            UIManager.setLookAndFeel(new FlatLightLaf());
+        } catch (Exception ignored) {}
+
+        setTitle("ToDoMate 로그인");
+        setSize(360, 230);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        JPanel contentPane = new JPanel();
+        contentPane.setBorder(new EmptyBorder(20, 20, 20, 20));
+        contentPane.setLayout(new BorderLayout(10, 10));
+        setContentPane(contentPane);
+
+        // 🔹 파스텔톤 카드 패널
+        JPanel cardPanel = new JPanel();
+        cardPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(200, 200, 200), 1),
+                new EmptyBorder(15, 15, 15, 15)
+        ));
+        cardPanel.setLayout(new BoxLayout(cardPanel, BoxLayout.Y_AXIS));
+        cardPanel.setBackground(new Color(250, 250, 250));
+
+        JLabel titleLabel = new JLabel("ToDoMate");
+        titleLabel.setFont(new Font("Arial", Font.BOLD, 22));
+        titleLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JLabel nameLabel = new JLabel("사용자 이름");
+        nameLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        nameField = new JTextField();
+        nameField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+
+        JButton loginBtn = new JButton("로그인");
+        loginBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
+        loginBtn.setFocusPainted(false);
+        loginBtn.addActionListener(e -> connectToServer());
+
+        // 🔹 Enter 키로 로그인 가능
+        nameField.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+                    connectToServer();
+                }
+            }
+        });
+
+        cardPanel.add(titleLabel);
+        cardPanel.add(Box.createVerticalStrut(15));
+        cardPanel.add(nameLabel);
+        cardPanel.add(nameField);
+        cardPanel.add(Box.createVerticalStrut(15));
+        cardPanel.add(loginBtn);
+
+        contentPane.add(cardPanel, BorderLayout.CENTER);
+    }
+
+    private void connectToServer() {
+        String name = nameField.getText().trim();
+        if (name.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "이름을 입력하세요.");
+            return;
+        }
+
+        try {
+            Socket socket = new Socket(SERVER_IP, SERVER_PORT);
+            ToDoClient clientFrame = new ToDoClient(name, socket);
+            clientFrame.setVisible(true);
+            dispose();
+
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this,
+                    "서버 연결 실패: " + e.getMessage(),
+                    "연결 오류",
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
+    }
+}

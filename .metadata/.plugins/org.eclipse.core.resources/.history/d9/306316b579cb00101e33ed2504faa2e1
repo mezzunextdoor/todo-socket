@@ -1,0 +1,167 @@
+package client;
+
+import com.formdev.flatlaf.intellijthemes.FlatArcIJTheme;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+
+public class MainFrame extends JFrame {
+
+    private UserListPanel userListPanel;
+    private JPanel taskListPanel;
+    private JTextField inputField;
+    private JButton addButton;
+    private JLabel connectionStatusLabel;
+
+    public static void main(String[] args) {
+        try {
+            FlatArcIJTheme.setup(); // ✨ 테마 적용
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        SwingUtilities.invokeLater(MainFrame::new);
+    }
+
+    public MainFrame() {
+        setTitle("ToDoMate");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(900, 600);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout());
+        getContentPane().setBackground(Color.WHITE);
+
+        add(createHeaderPanel(), BorderLayout.NORTH);
+        add(createUserListPanel(), BorderLayout.WEST);
+        add(createTaskPanel(), BorderLayout.CENTER);
+        add(createInputBar(), BorderLayout.SOUTH);
+
+        setVisible(true);
+    }
+
+    private JPanel createHeaderPanel() {
+        JPanel header = new JPanel(new BorderLayout());
+        header.setBackground(new Color(245, 242, 255));
+        header.setBorder(new EmptyBorder(10, 15, 10, 15));
+
+        JLabel titleLabel = new JLabel("ToDoMate");
+        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 22));
+        titleLabel.setForeground(new Color(70, 60, 120));
+
+        JLabel dateLabel = new JLabel(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일 (E)")));
+        dateLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
+
+        JButton calendarButton = new JButton("📅");
+        calendarButton.putClientProperty("JButton.buttonType", "roundRect");
+        calendarButton.setPreferredSize(new Dimension(38, 38));
+
+        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        rightPanel.setOpaque(false);
+        rightPanel.add(dateLabel);
+        rightPanel.add(calendarButton);
+
+        header.add(titleLabel, BorderLayout.WEST);
+        header.add(rightPanel, BorderLayout.EAST);
+        return header;
+    }
+
+    private JPanel createUserListPanel() {
+        userListPanel = new UserListPanel(selectedUser -> loadTasksForUser(selectedUser));
+        userListPanel.setUsers(java.util.List.of("Kookie", "Mekong", "Arin", "Sora"));
+
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.setPreferredSize(new Dimension(150, 0));
+        wrapper.add(userListPanel, BorderLayout.CENTER);
+        return wrapper;
+    }
+
+    private JScrollPane createTaskPanel() {
+        taskListPanel = new JPanel();
+        taskListPanel.setLayout(new BoxLayout(taskListPanel, BoxLayout.Y_AXIS));
+        taskListPanel.setBackground(Color.WHITE);
+
+        JScrollPane scrollPane = new JScrollPane(taskListPanel);
+        scrollPane.setBorder(new EmptyBorder(10, 10, 10, 10));
+        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+        return scrollPane;
+    }
+
+    private JPanel createInputBar() {
+        JPanel inputPanel = new JPanel(new BorderLayout());
+        inputPanel.setBackground(new Color(248, 248, 255));
+        inputPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
+
+        inputField = new JTextField();
+        inputField.putClientProperty("JComponent.roundRect", true);
+        inputField.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        inputField.putClientProperty("JTextField.placeholderText", "할 일을 입력하세요...");
+
+        addButton = new JButton("추가");
+        addButton.putClientProperty("JButton.buttonType", "roundRect");
+        addButton.setBackground(new Color(210, 200, 245));
+        addButton.addActionListener(e -> addTask());
+
+        connectionStatusLabel = new JLabel("● Connected");
+        connectionStatusLabel.setForeground(Color.GREEN);
+
+        JPanel rightBottom = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        rightBottom.setOpaque(false);
+        rightBottom.add(addButton);
+        rightBottom.add(connectionStatusLabel);
+
+        inputPanel.add(inputField, BorderLayout.CENTER);
+        inputPanel.add(rightBottom, BorderLayout.EAST);
+        return inputPanel;
+    }
+
+    private void loadTasksForUser(String user) {
+        taskListPanel.removeAll();
+        addTaskItem("T01", "자바 프로젝트 마감", false);
+        addTaskItem("T02", "DB ERD 수정", true);
+        addTaskItem("T03", "UI 디자인 검토", false);
+        taskListPanel.revalidate();
+        taskListPanel.repaint();
+    }
+
+    private void addTask() {
+        String text = inputField.getText().trim();
+        if (!text.isEmpty()) {
+            String id = "T" + System.currentTimeMillis();
+            addTaskItem(id, text, false);
+            inputField.setText("");
+        }
+    }
+
+    private void addTaskItem(String id, String text, boolean completed) {
+
+        // 먼저 item 객체 생성 (listener는 null로 해놓음)
+        TaskItemPanel item = new TaskItemPanel(id, text, completed, null);
+
+        // 이제 리스너 연결
+        item.setListener(new TaskItemPanel.OnTaskActionListener() {
+            @Override
+            public void onTaskToggled(String taskId, boolean isCompleted) {
+                System.out.println("체크 변경됨: " + taskId);
+            }
+
+            @Override
+            public void onTaskEdited(String taskId, String newText) {
+                System.out.println("수정됨: " + newText);
+            }
+
+            @Override
+            public void onTaskDelete(String taskId) {
+                taskListPanel.remove(item);
+                taskListPanel.revalidate();
+                taskListPanel.repaint();
+            }
+        });
+
+        // 패널에 추가
+        taskListPanel.add(item);
+        taskListPanel.revalidate();
+        taskListPanel.repaint();
+    }
+
+}

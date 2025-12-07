@@ -1,0 +1,79 @@
+package server;
+
+import java.io.*;
+import java.net.*;
+import java.util.*;
+
+public class ClientHandler extends Thread {
+
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+    private String nickname;
+
+    public ClientHandler(Socket socket) {
+        this.socket = socket;
+
+        try {
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "UTF-8"));
+            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "UTF-8"), true);
+        } catch (IOException e) {
+            System.out.println("❌ 클라이언트 스트림 생성 오류");
+        }
+    }
+
+    @Override
+    public void run() {
+        try {
+            nickname = in.readLine();  // 최초 닉네임 받기
+            System.out.println("👤 [" + nickname + "] 님이 접속했습니다.");
+            Server.updateUserList();
+            
+            for (List<String> tasks : Server.taskData.values()) {
+                for (String task : tasks) {
+                    out.println(task);  // 🟢 기존 ADD|user|taskId|text|completed 형식 그대로 전송
+                }
+            }
+
+            String msg;
+            while ((msg = in.readLine()) != null) {
+                System.out.println("📩 [" + nickname + "] 보냄: " + msg);
+
+                // 🟢 1️⃣ 먼저 REQUEST_TASKS인지 확인해서 별도로 처리!
+                if (msg.startsWith("REQUEST_TASKS|")) {
+                    String[] parts = msg.split("\\|");
+                    String requestUser = parts[1]; // ex) 쿠키
+
+                    // 🔹 서버의 taskData에서 해당 사용자 할 일 목록 조회
+                    List<String> taskList =
+                            Server.taskData.getOrDefault(requestUser, new ArrayList<>());
+
+                    // 🔹 요청한 클라이언트에게만 전송
+                    for (String task : taskList) {
+                        out.println(task);       // ⭐ broadcast 아님!
+                    }
+                    continue;  // 이 메시지는 broadcast 하지 않음
+                }
+
+                // 🟣 2️⃣ 나머지 메시지는 기존처럼 broadcast 처리
+                Server.updateUserList();;
+            }
+
+        } catch (IOException e) {
+            System.out.println("❌ 연결 끊김: " + nickname);
+        } finally {
+            System.out.println("👋 [" + nickname + "] 님이 퇴장했습니다.");
+            Server.removeClient(this);
+            try { socket.close(); } catch (IOException e) {}
+        }
+    }
+
+    /** 클라이언트에 메시지 보내기 */
+    public void sendMessage(String msg) {
+        out.println(msg);
+    }
+
+    public String getNickname() {
+        return nickname;
+    }
+}

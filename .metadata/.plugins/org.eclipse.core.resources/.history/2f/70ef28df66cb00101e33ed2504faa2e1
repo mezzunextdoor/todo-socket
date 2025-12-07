@@ -1,0 +1,50 @@
+package client;
+
+import java.io.*;
+import java.net.*;
+
+public class Client {
+
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    // 서버에 연결하는 생성자
+    public Client(String serverIP, int port) throws IOException {
+        socket = new Socket(serverIP, port);
+        in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+        out = new PrintWriter(socket.getOutputStream(), true);
+        System.out.println("🔗 서버 연결 완료!");
+    }
+
+    // 서버로 메시지 보내기
+    public void sendMessage(String msg) {
+        out.println(msg);
+    }
+
+    // 서버 메시지 계속 듣기 (UI에서 사용할 수 있도록 콜백 형태)
+    public void listen(MessageListener listener) {
+        new Thread(() -> {
+            try {
+                String msg;
+                while ((msg = in.readLine()) != null) {
+                    listener.onMessageReceived(msg); // UI로 전달
+                }
+            } catch (IOException e) {
+                System.out.println("⚠ 연결 종료");
+            }
+        }).start();
+    }
+
+    // 연결 종료
+    public void close() throws IOException {
+        socket.close();
+        System.out.println("👋 클라이언트 연결 종료");
+    }
+
+    // 메시지 수신 인터페이스 (UI에서 구현)
+    public interface MessageListener {
+        void onMessageReceived(String msg);
+    }
+}
+

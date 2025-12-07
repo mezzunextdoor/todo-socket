@@ -1,0 +1,65 @@
+package client;
+
+import com.formdev.flatlaf.intellijthemes.materialthemeuilite.FlatMaterialLighterIJTheme;
+
+import javax.swing.*;
+import java.awt.*;
+
+public class LoginFrame extends JFrame {
+
+    private JTextField nicknameField;
+    private JButton loginButton;
+
+    public LoginFrame() {
+        setTitle("ToDoMate 로그인");
+        setSize(350, 200);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        JPanel mainPanel = new JPanel(new GridBagLayout());
+        mainPanel.setBackground(new Color(245, 242, 255));
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(10, 10, 10, 10);
+
+        JLabel titleLabel = new JLabel("닉네임을 입력하세요");
+        titleLabel.setFont(new Font("Malgun Gothic", Font.BOLD, 18));
+        titleLabel.setForeground(new Color(90, 80, 140));
+        gbc.gridx = 0; gbc.gridy = 0; gbc.gridwidth = 2;
+        mainPanel.add(titleLabel, gbc);
+
+        nicknameField = new JTextField(18);
+        nicknameField.setFont(new Font("Malgun Gothic", Font.PLAIN, 14));
+        gbc.gridy = 1; gbc.gridwidth = 2;
+        mainPanel.add(nicknameField, gbc);
+
+        loginButton = new JButton("시작하기");
+        loginButton.setFont(new Font("Malgun Gothic", Font.BOLD, 14));
+        loginButton.setBackground(new Color(220, 210, 255));
+        loginButton.setForeground(new Color(60, 50, 90));
+        loginButton.setFocusPainted(false);
+        gbc.gridy = 2; gbc.gridwidth = 2;
+        mainPanel.add(loginButton, gbc);
+
+        add(mainPanel);
+
+        // 이벤트
+        loginButton.addActionListener(e -> doLogin());
+        nicknameField.addActionListener(e -> doLogin());
+    }
+
+    private void doLogin() {
+        String nickname = nicknameField.getText().trim();
+        if (nickname.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "닉네임을 입력해 주세요.");
+            return;
+        }
+        new ToDoClient(nickname);  // 클라이언트 창 열기
+        dispose();
+    }
+
+    public static void main(String[] args) {
+        // FlatLaf 테마 적용
+        FlatMaterialLighterIJTheme.setup();
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
+    }
+}

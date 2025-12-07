@@ -1,0 +1,129 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+
+public class CalendarPopup extends JDialog implements ActionListener {
+
+    private LocalDate displayDate;
+    private JPanel calendarGridPanel;
+    private JButton todayButton, prevMonthButton, nextMonthButton;
+    private JLabel monthYearLabel;
+    private DatePickerCallback callback;
+
+    private final Font CAL_FONT = new Font("Malgun Gothic", Font.PLAIN, 12);
+    private final Color PANEL_BG = new Color(250, 248, 255);
+    private final Font DATE_BTN_FONT = new Font("Malgun Gothic", Font.PLAIN, 13);
+
+    public interface DatePickerCallback {
+        void onDateSelected(LocalDate date);
+    }
+
+    public CalendarPopup(JFrame parent, LocalDate initialDate) {
+        super(parent, "날짜 선택", true);
+        this.displayDate = initialDate.withDayOfMonth(1);
+
+        setLayout(new BorderLayout(6,6));
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+
+        JPanel nav = new JPanel(new BorderLayout(6,0));
+        nav.setBackground(PANEL_BG);
+        nav.setBorder(BorderFactory.createEmptyBorder(8,8,8,8));
+
+        monthYearLabel = new JLabel("", SwingConstants.CENTER);
+        monthYearLabel.setFont(new Font("Malgun Gothic", Font.BOLD, 14));
+        monthYearLabel.setForeground(new Color(70,60,100));
+
+        prevMonthButton = new JButton("◀");
+        nextMonthButton = new JButton("▶");
+        safeButton(prevMonthButton); safeButton(nextMonthButton);
+        prevMonthButton.addActionListener(this);
+        nextMonthButton.addActionListener(this);
+
+        nav.add(prevMonthButton, BorderLayout.WEST);
+        nav.add(monthYearLabel, BorderLayout.CENTER);
+        nav.add(nextMonthButton, BorderLayout.EAST);
+        add(nav, BorderLayout.NORTH);
+
+        calendarGridPanel = new JPanel(new GridLayout(0,7,6,6));
+        calendarGridPanel.setBorder(BorderFactory.createEmptyBorder(8,8,8,8));
+        calendarGridPanel.setBackground(PANEL_BG);
+        add(calendarGridPanel, BorderLayout.CENTER);
+
+        todayButton = new JButton("오늘: " + LocalDate.now().format(DateTimeFormatter.ofPattern("M월 d일")));
+        safeButton(todayButton);
+        todayButton.addActionListener(e -> selectDate(LocalDate.now()));
+        JPanel south = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        south.setBackground(PANEL_BG);
+        south.add(todayButton);
+        add(south, BorderLayout.SOUTH);
+
+        renderCalendar();
+        pack();
+        setResizable(false);
+        setLocationRelativeTo(parent);
+    }
+
+    private void safeButton(JButton b) {
+        b.setFocusable(true);
+        b.setOpaque(true);
+        b.setContentAreaFilled(true);
+        b.setFocusPainted(false);
+        b.setBorder(BorderFactory.createEmptyBorder(4,6,4,6));
+        b.setFont(DATE_BTN_FONT);
+        b.setBackground(Color.WHITE);
+        b.setEnabled(true);
+    }
+
+    public void setCallback(DatePickerCallback cb) { this.callback = cb; }
+
+    private void renderCalendar() {
+        calendarGridPanel.removeAll();
+        monthYearLabel.setText(displayDate.getYear() + "년 " + displayDate.getMonthValue() + "월");
+
+        String[] days = {"일","월","화","수","목","금","토"};
+        for (String d: days) {
+            JLabel l = new JLabel(d, SwingConstants.CENTER);
+            l.setFont(CAL_FONT);
+            l.setForeground(new Color(100,90,120));
+            calendarGridPanel.add(l);
+        }
+
+        LocalDate first = displayDate.withDayOfMonth(1);
+        int daysInMonth = displayDate.lengthOfMonth();
+        int offset = first.getDayOfWeek().getValue() % 7;
+
+        for (int i=0;i<offset;i++) calendarGridPanel.add(new JLabel(""));
+
+        for (int day=1; day<=daysInMonth; day++) {
+            LocalDate d = first.withDayOfMonth(day);
+            JButton b = new JButton(String.valueOf(day));
+            safeButton(b);
+            b.setPreferredSize(new Dimension(38,32));
+            if (d.isEqual(LocalDate.now())) b.setBackground(new Color(255,245,235));
+            b.addActionListener(e -> selectDate(d));
+            calendarGridPanel.add(b);
+        }
+
+        calendarGridPanel.revalidate();
+        calendarGridPanel.repaint();
+        pack();
+    }
+
+    private void selectDate(LocalDate date) {
+        SwingUtilities.invokeLater(() -> {
+            if (callback != null) callback.onDateSelected(date);
+            dispose();
+        });
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        if (e.getSource() == prevMonthButton) displayDate = displayDate.minusMonths(1);
+        else if (e.getSource() == nextMonthButton) displayDate = displayDate.plusMonths(1);
+        renderCalendar();
+    }
+}

@@ -1,0 +1,100 @@
+package server;
+
+import java.io.*;
+import java.net.*;
+import java.util.*;
+
+public class Server {
+
+    private static final int PORT = 9190;
+
+    // 날짜와 사용자별로 저장하도록 수정
+    private static Map<String, Map<String, List<String>>> todoData =
+        Collections.synchronizedMap(new HashMap<>());
+
+    private static List<ClientHandler> clientList =
+        Collections.synchronizedList(new ArrayList<>());
+
+    public static void main(String[] args) {
+        System.out.println("🖥 ToDo 서버 시작 (PORT: " + PORT + ")");
+
+        try (ServerSocket serverSocket = new ServerSocket(PORT)) {
+            while (true) {
+                Socket socket = serverSocket.accept();
+                System.out.println("✨ 새 클라이언트 접속: " + socket.getInetAddress());
+
+                ClientHandler handler = new ClientHandler(socket);
+                clientList.add(handler);
+                handler.start();
+            }
+        } catch (IOException e) {
+            System.out.println("💥 서버 오류: " + e.getMessage());
+        }
+    }
+
+    static void broadcastUserList() {
+        StringBuilder users = new StringBuilder("USER_LIST:");
+        for (ClientHandler c : clientList) {
+            users.append(c.userName).append(",");
+        }
+        for (ClientHandler c : clientList) {
+            c.out.println(users.toString());
+        }
+    }
+
+    static void broadcastTodoList(String userName, String date) {
+        List<String> list = todoData
+            .getOrDefault(date, new HashMap<>())
+            .getOrDefault(userName, new ArrayList<>());
+
+        for (ClientHandler c : clientList) {
+            c.out.println("TODO_UPDATE:" + userName + ":" + String.join(",", list));
+        }
+    }
+
+    // ===== ClientHandler =====
+    static class ClientHandler extends Thread {
+        private Socket socket;
+        private BufferedReader in;
+        private PrintWriter out;
+        String userName = "Anonymous";
+        private String currentDate = java.time.LocalDate.now().toString();
+
+        public ClientHandler(Socket socket) {
+            this.socket = socket;
+            try {
+                in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                out = new PrintWriter(socket.getOutputStream(), true);
+            } catch (IOException e) {
+                System.out.println("❌ 스트림 생성 실패");
+            }
+        }
+
+        @Override
+        public void run() {
+            try {
+                out.println("INFO:CONNECTED");
+
+                String msg;
+                while ((msg = in.readLine()) != null) {
+                    System.out.println("📨 수신: " + msg);
+                    if (msg.startsWith("USER:")) {
+                        userName = msg.substring(5).trim();
+                        broadcastUserList();
+                    }
+                    else if (msg.startsWith("ADD:")) {
+                        todoData.putIfAbsent(currentDate, new HashMap<>());
+                        todoData.get(currentDate).putIfAbsent(userName, new ArrayList<>());
+                        todoData.get(currentDate).get(userName).add(msg.substring(4));
+                        broadcastTodoList(userName, currentDate);
+                    }
+                    else if (msg.startsWith("DEL:")) {
+                        List<String> list = todoData.get(currentDate).get(userName);
+                        list.remove(msg.substring(4));
+                        broadcastTodoList(userName, currentDate);
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+    }
+}

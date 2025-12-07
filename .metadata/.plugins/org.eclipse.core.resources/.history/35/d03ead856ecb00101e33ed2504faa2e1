@@ -1,0 +1,210 @@
+package client;
+
+import com.formdev.flatlaf.themes.FlatMacLightLaf;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.io.*;
+import java.net.Socket;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.List;
+
+public class ToDoClient extends JFrame {
+
+    private String userName;
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    private JPanel userListPanel;
+    private JPanel mainPanel;   // 할일 목록 패널
+    private JTextField inputField;
+    private JScrollPane todoScrollPane;
+
+    private Map<String, List<String>> todoMap = new HashMap<>();
+    private String viewingUser;
+
+    public ToDoClient(String userName) {
+        this.userName = userName;
+
+        try { UIManager.setLookAndFeel(new FlatMacLightLaf()); } catch (Exception ignored) {}
+
+        setTitle("ToDoMate - " + userName);
+        setSize(950, 600);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        initUI();
+        connectToServer();
+    }
+
+    // 🔹 서버 연결
+    private void connectToServer() {
+        try {
+            socket = new Socket("localhost", 9190);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
+
+            sendToServer("LOGIN:" + userName);
+
+            new Thread(this::listenFromServer).start();
+
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this,
+                    "서버 연결 실패:\n" + e.getMessage(),
+                    "Connection Error", JOptionPane.ERROR_MESSAGE);
+            System.exit(0);
+        }
+    }
+
+    // 🔹 서버 메시지 듣기
+    private void listenFromServer() {
+        try {
+            String msg;
+            while ((msg = in.readLine()) != null) {
+                processServerMessage(msg);
+            }
+        } catch (IOException e) {
+            System.out.println("서버 연결이 종료되었습니다.");
+        }
+    }
+
+    // 🔹 서버 응답 분류 처리
+    private void processServerMessage(String msg) {
+        if (msg.startsWith("USER_LIST:")) {
+            SwingUtilities.invokeLater(() ->
+                    updateUserList(msg.substring(10).split(",")));
+
+        } else if (msg.startsWith("TODO_DATA:")) {
+            SwingUtilities.invokeLater(() ->
+                    updateTodoData(msg.substring(10).split("\\|")));
+
+        } else if (msg.equals("TODO_UPDATE")) {
+            SwingUtilities.invokeLater(this::refreshTodoList);
+        }
+    }
+
+    // 🔹 서버에 메시지 전송
+    public void sendToServer(String message) {
+        if (out != null) out.println(message);
+    }
+
+    // ⛅ UI 구성
+    private void initUI() {
+        setLayout(new BorderLayout());
+
+        // 🔹 상단 (제목 + 날짜 + 달력 버튼)
+        JPanel topPanel = new JPanel(new BorderLayout());
+        topPanel.setBorder(new EmptyBorder(10, 15, 10, 15));
+        add(topPanel, BorderLayout.NORTH);
+
+        JLabel titleLabel = new JLabel("ToDoMate");
+        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 22));
+        topPanel.add(titleLabel, BorderLayout.WEST);
+
+        JPanel datePanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 5));
+        LocalDate today = LocalDate.now();
+        JLabel dateLabel = new JLabel(today.format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일 (E)")));
+        JButton calBtn = new JButton("📅");
+        calBtn.setPreferredSize(new Dimension(40, 30));
+        calBtn.addActionListener(e -> new CalendarPopup().setVisible(true));
+        datePanel.add(dateLabel);
+        datePanel.add(calBtn);
+        topPanel.add(datePanel, BorderLayout.EAST);
+
+        // 🔹 왼쪽 사용자 목록
+        userListPanel = new JPanel();
+        userListPanel.setLayout(new BoxLayout(userListPanel, BoxLayout.Y_AXIS));
+        userListPanel.setBackground(new Color(240, 240, 255));
+
+        JScrollPane userScroll = new JScrollPane(userListPanel);
+        userScroll.setPreferredSize(new Dimension(150, 0));
+        add(userScroll, BorderLayout.WEST);
+
+        // 🔹 메인 할일 패널
+        mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+        mainPanel.setBackground(new Color(255, 255, 255));
+
+        todoScrollPane = new JScrollPane(mainPanel,
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        add(todoScrollPane, BorderLayout.CENTER);
+
+        // 🔹 하단 입력창
+        JPanel bottomPanel = new JPanel(new BorderLayout());
+        inputField = new JTextField();
+        JButton addBtn = new JButton("추가");
+        addBtn.setPreferredSize(new Dimension(80, 40));
+        bottomPanel.add(inputField, BorderLayout.CENTER);
+        bottomPanel.add(addBtn, BorderLayout.EAST);
+        add(bottomPanel, BorderLayout.SOUTH);
+
+        // 추가 버튼 기능
+        addBtn.addActionListener(e -> {
+            String text = inputField.getText().trim();
+            if (!text.isEmpty()) {
+                sendToServer("ADD:" + text);
+                inputField.setText("");
+            }
+        });
+    }
+
+    // 🔹 사용자 목록 표시
+    private void updateTodoList() {
+        // 🛑 UI가 완전히 초기화되기 전에 호출되면 그냥 종료 (로그인 직후 방지)
+        if (mainPanel == null || todoMap == null) {
+            return;
+        }
+
+        SwingUtilities.invokeLater(() -> {
+            mainPanel.removeAll();
+
+            java.util.List<String> list = todoMap.getOrDefault(viewingUser, new ArrayList<>());
+            boolean editable = viewingUser.equals(userName);
+
+            for (String task : list) {
+                TodoItemPanel itemPanel = new TodoItemPanel(task, editable, this);
+                itemPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+                mainPanel.add(itemPanel);
+                mainPanel.add(Box.createVerticalStrut(4));
+            }
+
+            mainPanel.revalidate();
+            mainPanel.repaint();
+        });
+    }
+
+
+    // 🔹 서버에서 받은 Todo 데이터 저장
+    private void updateTodoData(String[] data) {
+        todoMap.clear();
+        for (String item : data) {
+            String[] parts = item.split(":", 2);
+            if (parts.length == 2) {
+                todoMap.put(parts[0], Arrays.asList(parts[1].split(",")));
+            }
+        }
+        refreshTodoList();
+    }
+
+    // 🔹 할일 목록 새로 고침
+    private void refreshTodoList() {
+        if (mainPanel == null) return;
+
+        mainPanel.removeAll();
+        List<String> tasks = todoMap.getOrDefault(viewingUser, new ArrayList<>());
+
+        for (String task : tasks) {
+            JPanel itemPanel = new TodoItemPanel(task, viewingUser.equals(userName), this);
+            itemPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
+            mainPanel.add(itemPanel);
+            mainPanel.add(Box.createVerticalStrut(5));
+        }
+
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
+}

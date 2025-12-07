@@ -1,0 +1,53 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+
+public class LoginFrame extends JFrame {
+    private JTextField usernameField;
+    private JButton loginBtn;
+
+    public LoginFrame() {
+        setTitle("📝 ToDoMate 로그인");
+        setSize(350, 180);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        JPanel panel = new JPanel();
+        panel.setBackground(new Color(34, 34, 34));
+        panel.setLayout(null);
+
+        JLabel label = new JLabel("닉네임:");
+        label.setForeground(Color.WHITE);
+        label.setBounds(30, 30, 80, 25);
+        panel.add(label);
+
+        usernameField = new JTextField();
+        usernameField.setBounds(120, 30, 180, 25);
+        panel.add(usernameField);
+
+        loginBtn = new JButton("로그인");
+        loginBtn.setBounds(120, 70, 180, 30);
+        loginBtn.setBackground(new Color(100, 149, 237));
+        loginBtn.setForeground(Color.WHITE);
+        loginBtn.setFocusPainted(false);
+        loginBtn.setBorder(BorderFactory.createLineBorder(Color.BLACK));
+        panel.add(loginBtn);
+
+        loginBtn.addActionListener(e -> {
+            String username = usernameField.getText().trim();
+            if (!username.isEmpty()) {
+                ToDoClient client = new ToDoClient(username);
+                client.setVisible(true);
+                dispose();
+            }
+        });
+
+        add(panel);
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
+    }
+}

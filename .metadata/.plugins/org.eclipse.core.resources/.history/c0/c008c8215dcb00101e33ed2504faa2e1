@@ -1,0 +1,125 @@
+package client;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.ActionListener;
+import java.awt.event.ActionEvent;
+import com.formdev.flatlaf.FlatLightLaf; // FlatLaf 임포트
+
+public class LoginFrame extends JFrame implements ActionListener {
+    
+    private JTextField nicknameField;
+    private JButton loginButton;
+    
+    // 🚨 ToDoClient와 동일하게 파스텔톤 강조색을 사용합니다.
+    private final Font TITLE_FONT = new Font("Malgun Gothic", Font.BOLD, 18);
+    private final Font MAIN_FONT = new Font("Malgun Gothic", Font.PLAIN, 14);
+    // FlatLaf가 System Property로 설정된 accentColor를 사용하므로, 이 상수는 주석 처리하거나 제거할 수 있습니다.
+    // private final Color ACCENT_COLOR = new Color(0, 102, 204); // 사용하지 않음
+
+    public LoginFrame() {
+        super("사용자 닉네임 입력");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(380, 220); // 창 크기를 조금 더 키움
+        setLocationRelativeTo(null); // 화면 중앙에 띄우기
+        
+        // --- 메인 컨테이너 (GridBagLayout 사용으로 중앙 정렬 및 정돈) ---
+        // FlatLaf는 기본적으로 Panel 배경을 깔끔하게 처리하므로, 
+        // 배경색(setBackground(Color.WHITE)) 설정은 제거하거나 주석 처리합니다.
+        JPanel mainPanel = new JPanel(new GridBagLayout());
+        // mainPanel.setBackground(Color.WHITE); ❌ FlatLaf 사용 시 제거
+        mainPanel.setBorder(new EmptyBorder(20, 20, 20, 20)); // 전체 패딩 추가
+        
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(12, 0, 12, 0); // 컴포넌트 상하 여백 조정
+        
+        // --- 1. 라벨 ---
+        JLabel titleLabel = new JLabel("👋 당신의 이름을 입력하세요!");
+        titleLabel.setFont(TITLE_FONT);
+        // titleLabel.setForeground(Color.BLACK); // FlatLaf 기본 전경색 사용
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.gridwidth = 2; 
+        gbc.anchor = GridBagConstraints.CENTER;
+        mainPanel.add(titleLabel, gbc);
+
+        // --- 2. 입력 필드 ---
+        nicknameField = new JTextField(20); 
+        nicknameField.setFont(MAIN_FONT);
+        
+        // FlatLaf는 자체적으로 깔끔한 테두리와 내부 여백을 제공하므로, 
+        // 커스텀 Border 코드는 제거하여 FlatLaf 스타일을 따르게 합니다.
+        // nicknameField.setBorder(BorderFactory.createCompoundBorder(...)) ❌ 제거
+        
+        gbc.gridx = 0;
+        gbc.gridy = 1;
+        gbc.gridwidth = 2;
+        gbc.fill = GridBagConstraints.HORIZONTAL; // 너비에 맞게 늘어나도록
+        mainPanel.add(nicknameField, gbc);
+        
+        // --- 3. 버튼 ---
+        loginButton = new JButton("시작하기");
+        loginButton.setFont(MAIN_FONT);
+        
+        // 🌟 FlatLaf 강조 버튼 스타일 적용 🌟
+        // FlatLaf는 accentColor를 기본 버튼(default)에 적용합니다.
+        loginButton.putClientProperty("JButton.buttonType", "default");
+        loginButton.setForeground(Color.WHITE); // FlatLaf 기본 강조 버튼의 글자색을 흰색으로
+        
+        // loginButton.setBackground(ACCENT_COLOR); ❌ FlatLaf 스타일 사용
+        loginButton.setFocusPainted(false); 
+        loginButton.setPreferredSize(new Dimension(180, 40)); // 크기 고정
+        
+        gbc.gridx = 0;
+        gbc.gridy = 2;
+        gbc.gridwidth = 2;
+        gbc.fill = GridBagConstraints.NONE;
+        mainPanel.add(loginButton, gbc);
+        
+        loginButton.addActionListener(this);
+        nicknameField.addActionListener(this); // 엔터키 입력도 처리
+
+        // 창에 패널 추가
+        add(mainPanel);
+        setVisible(true);
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        if (e.getSource() == loginButton || e.getSource() == nicknameField) {
+            String nickname = nicknameField.getText().trim();
+            if (!nickname.isEmpty()) {
+                this.setVisible(false);
+
+                SwingUtilities.invokeLater(() -> {
+                    // 💡 ToDoClient를 실행하기 전에 FlatLaf 설정이 되어 있어야 합니다.
+                    // main 메소드에서 설정되므로 여기서 따로 호출할 필요는 없습니다.
+                    new ToDoClient(nickname);
+                });
+
+                this.dispose();
+            } else {
+                JOptionPane.showMessageDialog(this, "닉네임을 입력해주세요.", "경고", JOptionPane.WARNING_MESSAGE);
+            }
+        }
+    }
+
+    // 실행 시 로그인 창 먼저 띄우기 (main 메소드에 FlatLaf 설정 추가)
+    public static void main(String[] args) {
+        // --- 🌟 FlatLaf 및 파스텔톤 스타일 설정 🌟 ---
+        try {
+            // ToDoClient와 동일하게 파스텔 민트색을 FlatLaf의 강조 색상(Accent Color)으로 설정
+            System.setProperty( "FlatLaf.accentColor", "#A2D9CE" ); 
+            
+            // FlatLaf Light 테마 적용
+            FlatLightLaf.setup();
+            
+        } catch ( Exception ex ) {
+            System.err.println( "Failed to initialize FlatLaf" );
+        }
+        
+        // --- 애플리케이션 시작 ---
+        SwingUtilities.invokeLater(() -> new LoginFrame());
+    }
+}

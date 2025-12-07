@@ -1,0 +1,123 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.time.LocalDate;
+import java.time.YearMonth;
+
+public class CalendarPanel extends JPanel {
+
+    private YearMonth currentMonth;
+    private LocalDate selectedDate;
+    private JPanel calendarGrid;
+    private JLabel monthLabel;
+
+    public interface OnDateSelectedListener {
+        void onDateSelected(LocalDate date);
+    }
+
+    private OnDateSelectedListener listener;
+
+    public CalendarPanel(OnDateSelectedListener listener) {
+        this.listener = listener;
+        this.currentMonth = YearMonth.now();
+        initUI();
+        updateCalendar();
+    }
+
+    private void initUI() {
+        setLayout(new BorderLayout());
+        setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        // 🔹 상단 월 이동 패널
+        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 5));
+        JButton prevBtn = new JButton("◀");
+        JButton nextBtn = new JButton("▶");
+        monthLabel = new JLabel("", SwingConstants.CENTER);
+        monthLabel.setFont(new Font("SansSerif", Font.BOLD, 16));
+
+        prevBtn.addActionListener(e -> changeMonth(-1));
+        nextBtn.addActionListener(e -> changeMonth(1));
+
+        topPanel.add(prevBtn);
+        topPanel.add(monthLabel);
+        topPanel.add(nextBtn);
+
+        // 🔹 달력 그리드 패널
+        calendarGrid = new JPanel(new GridLayout(0, 7, 5, 5));
+        add(topPanel, BorderLayout.NORTH);
+        add(calendarGrid, BorderLayout.CENTER);
+    }
+
+    /** 📌 달력 업데이트 */
+    private void updateCalendar() {
+        calendarGrid.removeAll();
+
+        LocalDate firstDay = currentMonth.atDay(1);
+        int startDay = firstDay.getDayOfWeek().getValue(); // 월=1 ~ 일=7
+        int daysInMonth = currentMonth.lengthOfMonth();
+
+        // 🔹 요일 헤더 추가
+        String[] weekDays = {"월", "화", "수", "목", "금", "토", "일"};
+        for (String wd : weekDays) {
+            JLabel lbl = new JLabel(wd, SwingConstants.CENTER);
+            lbl.setFont(new Font("SansSerif", Font.BOLD, 12));
+            calendarGrid.add(lbl);
+        }
+
+        // 🔹 첫 주 공란 처리
+        for (int i = 1; i < startDay; i++) {
+            calendarGrid.add(new JLabel(""));
+        }
+
+        // 🔹 날짜 버튼 생성
+        for (int day = 1; day <= daysInMonth; day++) {
+            LocalDate date = currentMonth.atDay(day);
+            JButton btn = new JButton(String.valueOf(day));
+
+            btn.setFocusPainted(false);
+            btn.setBackground(Color.WHITE);
+            btn.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY));
+
+            // 🔹 선택 효과
+            btn.addActionListener(e -> {
+                selectedDate = date;
+                highlightSelected(date);
+                if (listener != null) {
+                    listener.onDateSelected(date);
+                }
+            });
+
+            calendarGrid.add(btn);
+        }
+
+        monthLabel.setText(currentMonth.getYear() + "년 " + currentMonth.getMonthValue() + "월");
+        revalidate();
+        repaint();
+    }
+
+    /** 📌 선택된 날짜 강조 표시 */
+    private void highlightSelected(LocalDate date) {
+        Component[] components = calendarGrid.getComponents();
+        for (Component comp : components) {
+            if (comp instanceof JButton btn) {
+                if (btn.getText().equals(String.valueOf(date.getDayOfMonth()))) {
+                    btn.setBackground(new Color(200, 220, 255)); // 🔹 선택된 날짜 색상
+                } else {
+                    btn.setBackground(Color.WHITE);
+                }
+            }
+        }
+    }
+
+    /** 📌 월 변경 */
+    private void changeMonth(int diff) {
+        currentMonth = currentMonth.plusMonths(diff);
+        updateCalendar();
+    }
+
+    public LocalDate getSelectedDate() {
+        return selectedDate;
+    }
+}
+

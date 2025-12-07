@@ -1,0 +1,203 @@
+package client;
+
+import com.formdev.flatlaf.themes.FlatMacLightLaf;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+
+/**
+ * 메인 ToDoMate 프레임 (최종 버전)
+ * 좌측 사용자 목록 + 중앙 할 일 + 상단 헤더 + 하단 입력바 + 소켓 연결 상태 포함
+ */
+public class MainFrame extends JFrame {
+
+    private UserListPanel userListPanel;
+    private JPanel taskListPanel; // 할 일 목록들을 담는 패널
+    private JPanel taskScrollContainer; // 스크롤 감싸는 컨테이너
+    private JTextField inputField;
+    private JButton addButton;
+    private JLabel connectionStatusLabel;
+    private JLabel dateLabel;
+
+    public MainFrame() {
+        setTitle("ToDoMate");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(900, 600);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout());
+
+        add(createHeaderPanel(), BorderLayout.NORTH);   // 상단 헤더
+        add(createUserListPanel(), BorderLayout.WEST);  // 좌측 사용자 목록
+        add(createTaskPanel(), BorderLayout.CENTER);    // 중앙 할 일 목록
+        add(createInputBar(), BorderLayout.SOUTH);      // 하단 입력창
+
+        setVisible(true);
+    }
+
+    /**
+     * 🔹 상단 헤더 (제목, 날짜, 달력 버튼)
+     */
+    private JPanel createHeaderPanel() {
+        JPanel header = new JPanel(new BorderLayout());
+        header.setBackground(new Color(245, 242, 255));
+        header.setBorder(new EmptyBorder(10, 15, 10, 15));
+
+        JLabel titleLabel = new JLabel("ToDoMate");
+        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 22));
+        titleLabel.setForeground(new Color(90, 80, 140));
+
+        // 현재 날짜
+        dateLabel = new JLabel(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일 (E)")));
+        dateLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        dateLabel.setForeground(new Color(100, 90, 150));
+        dateLabel.setHorizontalAlignment(SwingConstants.RIGHT);
+
+        JButton calendarButton = new JButton("📅");
+        calendarButton.setFocusPainted(false);
+        calendarButton.setBorderPainted(false);
+        calendarButton.setBackground(new Color(230, 230, 250));
+        calendarButton.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        calendarButton.setPreferredSize(new Dimension(38, 38));
+
+        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        rightPanel.setOpaque(false);
+        rightPanel.add(dateLabel);
+        rightPanel.add(calendarButton);
+
+        header.add(titleLabel, BorderLayout.WEST);
+        header.add(rightPanel, BorderLayout.EAST);
+
+        return header;
+    }
+
+    /**
+     * 🔹 좌측 사용자 목록 패널
+     */
+    private JPanel createUserListPanel() {
+        userListPanel = new UserListPanel(selectedUser -> {
+            // 선택된 사용자에 맞게 할 일 목록 로딩
+            loadTasksForUser(selectedUser);
+        });
+
+        userListPanel.setUsers(java.util.List.of("Kookie", "Mekong", "Arin", "Sora"));
+
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.add(userListPanel, BorderLayout.CENTER);
+        return wrapper;
+    }
+
+    /**
+     * 🔹 중앙 할 일 패널 (스크롤 가능 영역)
+     */
+    private JScrollPane createTaskPanel() {
+        taskListPanel = new JPanel();
+        taskListPanel.setLayout(new BoxLayout(taskListPanel, BoxLayout.Y_AXIS));
+        taskListPanel.setBackground(Color.WHITE);
+
+        taskScrollContainer = new JPanel(new BorderLayout());
+        taskScrollContainer.setBackground(Color.WHITE);
+        taskScrollContainer.add(taskListPanel, BorderLayout.NORTH);
+
+        JScrollPane scrollPane = new JScrollPane(taskScrollContainer);
+        scrollPane.setBorder(new EmptyBorder(10, 10, 10, 10));
+        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+
+        return scrollPane;
+    }
+
+    /**
+     * 🔹 하단 입력창 + 추가 버튼 + 소켓 연결 상태
+     */
+    private JPanel createInputBar() {
+        JPanel inputPanel = new JPanel(new BorderLayout());
+        inputPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
+        inputPanel.setBackground(new Color(248, 248, 255));
+
+        inputField = new JTextField();
+        inputField.setFont(new Font("SansSerif", Font.PLAIN, 14));
+
+        addButton = new JButton("추가");
+        addButton.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        addButton.setFocusPainted(false);
+        addButton.setBackground(new Color(210, 200, 245));
+        addButton.addActionListener(e -> addTask());
+
+        connectionStatusLabel = new JLabel("● Connected");
+        connectionStatusLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        connectionStatusLabel.setForeground(Color.GREEN);
+
+        JPanel rightBottomPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        rightBottomPanel.setOpaque(false);
+        rightBottomPanel.add(addButton);
+        rightBottomPanel.add(connectionStatusLabel);
+
+        inputPanel.add(inputField, BorderLayout.CENTER);
+        inputPanel.add(rightBottomPanel, BorderLayout.EAST);
+
+        return inputPanel;
+    }
+
+    /**
+     * 🔹 사용자 선택 시 할 일 목록 불러오는 메서드
+     */
+    private void loadTasksForUser(String user) {
+        taskListPanel.removeAll();
+
+        addTaskItem("T01", "자바 프로젝트 마감", false);
+        addTaskItem("T02", "DB ERD 수정", true);
+        addTaskItem("T03", "UI 디자인 검토", false);
+
+        taskListPanel.revalidate();
+        taskListPanel.repaint();
+    }
+
+    /**
+     * 🔹 할 일 추가 메서드
+     */
+    private void addTask() {
+        String text = inputField.getText().trim();
+        if (!text.isEmpty()) {
+            String generatedId = "T" + System.currentTimeMillis(); // 간단 생성
+            addTaskItem(generatedId, text, false);
+            inputField.setText("");
+        }
+    }
+
+    /**
+     * 🔹 개별 할 일(TaskItem) 패널을 목록에 추가
+     */
+    private void addTaskItem(String id, String text, boolean completed) {
+        TaskItemPanel item = new TaskItemPanel(id, text, completed, new TaskItemPanel.OnTaskActionListener() {
+            @Override
+            public void onTaskToggled(String taskId, boolean isCompleted) {
+                System.out.println("체크 상태 변경: " + taskId + " / 완료됨=" + isCompleted);
+            }
+
+            @Override
+            public void onTaskEdited(String taskId, String newText) {
+                System.out.println("수정됨: " + taskId + " → " + newText);
+            }
+
+            @Override
+            public void onTaskDelete(String taskId) {
+                removeTaskItem(item);
+            }
+        });
+
+        taskListPanel.add(item);
+        taskListPanel.revalidate();
+        taskListPanel.repaint();
+    }
+
+    /**
+     * 🔹 할 일 삭제
+     */
+    private void removeTaskItem(TaskItemPanel item) {
+        taskListPanel.remove(item);
+        taskListPanel.revalidate();
+        taskListPanel.repaint();
+    }
+
+}

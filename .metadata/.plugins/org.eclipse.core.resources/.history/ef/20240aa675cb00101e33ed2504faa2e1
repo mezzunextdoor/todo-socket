@@ -1,0 +1,65 @@
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.awt.event.*;
+import java.time.LocalDate;
+import java.time.YearMonth;
+
+public class CalendarPopup {
+
+    public static void show(JFrame parent, JTextField targetField) {
+        JDialog dialog = new JDialog(parent, "날짜 선택", true);
+        dialog.setSize(300, 250);
+        dialog.setLayout(new BorderLayout());
+        dialog.setLocationRelativeTo(parent);
+
+        LocalDate today = LocalDate.now();
+        YearMonth yearMonth = YearMonth.of(today.getYear(), today.getMonth());
+
+        JLabel monthLabel = new JLabel(yearMonth.getYear() + "년 " + today.getMonthValue() + "월", SwingConstants.CENTER);
+        monthLabel.setFont(new Font("맑은 고딕", Font.BOLD, 14));
+        dialog.add(monthLabel, BorderLayout.NORTH);
+
+        String[] columns = {"일", "월", "화", "수", "목", "금", "토"};
+        DefaultTableModel model = new DefaultTableModel(columns, 0);
+        JTable table = new JTable(model);
+        table.setRowHeight(30);
+        table.setFont(new Font("맑은 고딕", Font.PLAIN, 12));
+        table.setGridColor(Color.LIGHT_GRAY);
+        dialog.add(new JScrollPane(table), BorderLayout.CENTER);
+
+        LocalDate firstDay = yearMonth.atDay(1);
+        int startDay = firstDay.getDayOfWeek().getValue() % 7;
+        int daysInMonth = yearMonth.lengthOfMonth();
+
+        Object[] row = new Object[7];
+        int cell = startDay;
+        for (int day = 1; day <= daysInMonth; day++) {
+            row[cell++] = day;
+
+            if (cell == 7) {
+                model.addRow(row);
+                row = new Object[7];
+                cell = 0;
+            }
+        }
+        if (cell != 0) model.addRow(row);
+
+        // 👉 날짜 클릭 시 선택 후 닫힘
+        table.addMouseListener(new MouseAdapter() {
+            public void mouseClicked(MouseEvent e) {
+                int row = table.getSelectedRow();
+                int col = table.getSelectedColumn();
+                Object value = table.getValueAt(row, col);
+                if (value != null) {
+                    targetField.setText(yearMonth.getYear() + "-" 
+                        + String.format("%02d", yearMonth.getMonthValue()) + "-"
+                        + String.format("%02d", (int) value));
+                    dialog.dispose();
+                }
+            }
+        });
+
+        dialog.setVisible(true);
+    }
+}

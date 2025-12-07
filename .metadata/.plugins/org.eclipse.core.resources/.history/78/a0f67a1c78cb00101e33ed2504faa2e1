@@ -1,0 +1,201 @@
+package client;
+
+import java.awt.*;
+import java.util.List;
+import java.util.Arrays;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+
+import com.formdev.flatlaf.themes.FlatMacLightLaf;
+
+/**
+ * 왼쪽 사용자 목록 패널
+ * - 프로필(동그라미) + 닉네임만 좁게 표시
+ * - 선택된 사용자 배경 색 강조
+ * - 사용자 클릭 시 리스너로 알려줌
+ */
+public class UserListPanel extends JPanel {
+
+    private DefaultListModel<String> userModel;
+    private JList<String> userList;
+    private OnUserSelectedListener listener;
+
+    // 선택 색 / 기본 배경 색
+    private static final Color BG_NORMAL = new Color(244, 242, 255); // 연보라
+    private static final Color BG_SELECTED = new Color(226, 220, 255); // 조금 진한 연보라;
+    private static final Color BG_HOVER = new Color(234, 230, 255);
+
+    public UserListPanel(OnUserSelectedListener listener) {
+        this.listener = listener;
+        initComponents();
+    }
+
+    private void initComponents() {
+        setLayout(new BorderLayout());
+        setBackground(BG_NORMAL);
+        // 왼쪽 패널 폭 – 닉네임 딱 들어갈 정도
+        setPreferredSize(new Dimension(150, 0));
+
+        userModel = new DefaultListModel<>();
+        userList = new JList<>(userModel);
+        userList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        userList.setOpaque(false);
+
+        userList.setCellRenderer(new UserCellRenderer());
+
+        userList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting() && listener != null) {
+                String selectedUser = userList.getSelectedValue();
+                if (selectedUser != null) {
+                    listener.onUserSelected(selectedUser);
+                }
+            }
+        });
+
+        JScrollPane scrollPane = new JScrollPane(userList);
+        scrollPane.setBorder(null);
+        scrollPane.getViewport().setBackground(BG_NORMAL);
+        scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+
+        add(scrollPane, BorderLayout.CENTER);
+    }
+
+    /**
+     * 사용자 목록 한 번에 설정
+     */
+    public void setUsers(List<String> users) {
+        userModel.clear();
+        for (String u : users) {
+            userModel.addElement(u);
+        }
+    }
+
+    /**
+     * 사용자 한 명 추가
+     */
+    public void addUser(String nickname) {
+        if (!userModel.contains(nickname)) {
+            userModel.addElement(nickname);
+        }
+    }
+
+    /**
+     * 사용자 한 명 제거
+     */
+    public void removeUser(String nickname) {
+        userModel.removeElement(nickname);
+    }
+
+    /**
+     * 현재 선택된 사용자 반환 (없으면 null)
+     */
+    public String getSelectedUser() {
+        return userList.getSelectedValue();
+    }
+
+    /**
+     * 메인 프레임에서 구현할 콜백 인터페이스
+     * (사용자를 클릭했을 때 호출됨)
+     */
+    public interface OnUserSelectedListener {
+        void onUserSelected(String nickname);
+    }
+
+    /**
+     * 사용자 하나를 그리는 셀 렌더러
+     * - 왼쪽 동그라미 프로필(이니셜)
+     * - 오른쪽 닉네임
+     */
+    private static class UserCellRenderer extends JPanel implements ListCellRenderer<String> {
+
+        private JLabel avatarLabel;
+        private JLabel nameLabel;
+
+        public UserCellRenderer() {
+            setLayout(new BorderLayout(8, 0));
+            setOpaque(true);
+            setBorder(new EmptyBorder(6, 10, 6, 10));
+
+            avatarLabel = new JLabel() {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    super.paintComponent(g);
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+                    int size = Math.min(getWidth(), getHeight());
+                    int x = (getWidth() - size) / 2;
+                    int y = (getHeight() - size) / 2;
+
+                    g2.setColor(new Color(180, 160, 255)); // 프로필 동그라미 색
+                    g2.fillOval(x, y, size, size);
+
+                    g2.dispose();
+                }
+            };
+            avatarLabel.setPreferredSize(new Dimension(28, 28));
+
+            nameLabel = new JLabel();
+            nameLabel.setFont(new Font("SansSerif", Font.PLAIN, 13));
+
+            add(avatarLabel, BorderLayout.WEST);
+            add(nameLabel, BorderLayout.CENTER);
+        }
+
+        @Override
+        public Component getListCellRendererComponent(JList<? extends String> list, String value, int index,
+                                                      boolean isSelected, boolean cellHasFocus) {
+            // 닉네임
+            nameLabel.setText(value);
+
+            // 이니셜 (동그라미 안 글자)
+            String initial = value != null && !value.isBlank()
+                    ? value.substring(0, 1).toUpperCase()
+                    : "?";
+            avatarLabel.setText(initial);
+            avatarLabel.setHorizontalAlignment(SwingConstants.CENTER);
+            avatarLabel.setForeground(Color.WHITE);
+
+            if (isSelected) {
+                setBackground(BG_SELECTED);
+                nameLabel.setForeground(new Color(70, 60, 120));
+            } else if (cellHasFocus) {
+                setBackground(BG_HOVER);
+                nameLabel.setForeground(new Color(70, 60, 120));
+            } else {
+                setBackground(BG_NORMAL);
+                nameLabel.setForeground(new Color(90, 80, 140));
+            }
+
+            return this;
+        }
+    }
+
+    /**
+     * 단독 테스트용 main
+     * (Eclipse에서 바로 실행해보면 어떤 느낌인지 볼 수 있음)
+     */
+    public static void main(String[] args) {
+        try {
+            UIManager.setLookAndFeel(new FlatMacLightLaf());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        SwingUtilities.invokeLater(() -> {
+            JFrame frame = new JFrame("UserListPanel 테스트");
+            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+            UserListPanel panel = new UserListPanel(nickname ->
+                    System.out.println("선택된 사용자: " + nickname)
+            );
+            panel.setUsers(Arrays.asList("Kookie", "Mekong", "Arin", "Sora", "Guest01"));
+
+            frame.getContentPane().add(panel);
+            frame.setSize(220, 400);
+            frame.setLocationRelativeTo(null);
+            frame.setVisible(true);
+        });
+    }
+}

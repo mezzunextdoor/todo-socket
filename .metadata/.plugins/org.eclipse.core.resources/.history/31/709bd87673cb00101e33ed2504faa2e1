@@ -1,0 +1,79 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.net.Socket;
+import java.io.IOException;
+
+public class LoginFrame extends JFrame {
+
+    private JTextField nameField;
+    private JButton loginButton;
+
+    public LoginFrame() {
+        setTitle("공유 ToDo 로그인");
+        setSize(350, 180);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLayout(new BorderLayout());
+
+        initUI();
+    }
+
+    private void initUI() {
+        JPanel centerPanel = new JPanel(new GridLayout(2, 1, 5, 5));
+        centerPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+
+        JLabel nameLabel = new JLabel("사용자 이름");
+        nameField = new JTextField();
+
+        centerPanel.add(nameLabel);
+        centerPanel.add(nameField);
+
+        add(centerPanel, BorderLayout.CENTER);
+
+        loginButton = new JButton("로그인");
+        loginButton.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                doLogin();
+            }
+        });
+
+        JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        bottomPanel.add(loginButton);
+
+        add(bottomPanel, BorderLayout.SOUTH);
+    }
+
+    private void doLogin() {
+        String userName = nameField.getText().trim();
+        if (userName.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "이름을 입력해 주세요.");
+            return;
+        }
+
+        try {
+            // 🔹 서버 연결 (필요하면 IP/포트 수정)
+            Socket socket = new Socket("localhost", 9190);
+
+            // 🔹 로그인 프레임 닫고 메인 ToDo 클라이언트 열기
+            ToDoClient client = new ToDoClient(userName, socket);
+            client.setVisible(true);
+            dispose();
+
+        } catch (IOException ex) {
+            ex.printStackTrace();
+            JOptionPane.showMessageDialog(this, "서버에 연결할 수 없습니다.");
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            LoginFrame frame = new LoginFrame();
+            frame.setVisible(true);
+        });
+    }
+}

@@ -1,0 +1,164 @@
+package client;
+
+import com.formdev.flatlaf.FlatLightLaf;
+
+import javax.swing.*;
+import java.awt.*;
+import java.io.*;
+import java.net.Socket;
+import java.util.*;
+import java.util.List;
+
+public class ToDoClient extends JFrame {
+    private String userName;
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    private JPanel mainPanel; // 할일 목록
+    private JTextField tfTask;
+    private JButton btnAdd;
+
+    private JComboBox<String> userComboBox;
+    private Map<String, List<String>> userTodos = new HashMap<>();
+    private String currentUser;
+
+    public ToDoClient(String userName) {
+        this.userName = userName;
+        this.currentUser = userName;
+
+        try { UIManager.setLookAndFeel(new FlatLightLaf()); }
+        catch (Exception ex) { ex.printStackTrace(); }
+
+        setTitle("ToDoMate - " + userName);
+        setSize(500, 600);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        // 상단 패널 : 사용자 선택
+        JPanel topPanel = new JPanel();
+        topPanel.setBackground(new Color(255, 244, 230));
+        topPanel.setLayout(new FlowLayout(FlowLayout.LEFT));
+        userComboBox = new JComboBox<>();
+        userComboBox.addItem(userName);
+        userComboBox.addActionListener(e -> {
+            String selected = (String) userComboBox.getSelectedItem();
+            currentUser = selected;
+            updateTodoList();
+        });
+        topPanel.add(new JLabel("사용자: "));
+        topPanel.add(userComboBox);
+
+        // 중앙 패널 : 할일 목록
+        mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+        JScrollPane scrollPane = new JScrollPane(mainPanel);
+
+        // 하단 패널 : 입력창
+        JPanel bottomPanel = new JPanel();
+        bottomPanel.setBackground(new Color(255, 244, 230));
+        bottomPanel.setLayout(new BorderLayout());
+        tfTask = new JTextField();
+        btnAdd = new JButton("추가");
+        btnAdd.setBackground(new Color(255, 200, 200));
+        btnAdd.setFocusPainted(false);
+        btnAdd.setBorder(BorderFactory.createLineBorder(Color.PINK, 2, true));
+        bottomPanel.add(tfTask, BorderLayout.CENTER);
+        bottomPanel.add(btnAdd, BorderLayout.EAST);
+
+        btnAdd.addActionListener(e -> {
+            String task = tfTask.getText().trim();
+            if(!task.isEmpty()) {
+                send("ADD:" + task);
+                tfTask.setText("");
+            }
+        });
+
+        add(topPanel, BorderLayout.NORTH);
+        add(scrollPane, BorderLayout.CENTER);
+        add(bottomPanel, BorderLayout.SOUTH);
+
+        // 서버 연결
+        connectServer();
+    }
+
+    private void connectServer() {
+        try {
+            socket = new Socket("localhost", 9190);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
+
+            // 사용자명 전송
+            send("USER:" + userName);
+
+            // 메시지 수신 스레드
+            new Thread(() -> {
+                String msg;
+                try {
+                    while ((msg = in.readLine()) != null) {
+                        processServerMessage(msg);
+                    }
+                } catch (IOException ex) {
+                    ex.printStackTrace();
+                }
+            }).start();
+
+        } catch (IOException ex) {
+            ex.printStackTrace();
+            JOptionPane.showMessageDialog(this, "서버 연결 실패!");
+        }
+    }
+
+    private void send(String msg) {
+        out.println(msg);
+    }
+
+    private void processServerMessage(String msg) {
+        if(msg.startsWith("LIST_BY_DATE:")) {
+            String listStr = msg.substring("LIST_BY_DATE:".length());
+            List<String> tasks = new ArrayList<>();
+            if(!listStr.isEmpty()) {
+                String[] arr = listStr.split(",");
+                tasks.addAll(Arrays.asList(arr));
+            }
+            userTodos.put(currentUser, tasks);
+            SwingUtilities.invokeLater(this::updateTodoList);
+        }
+        else if(msg.startsWith("USER_LIST:")) {
+            String users = msg.substring("USER_LIST:".length());
+            SwingUtilities.invokeLater(() -> {
+                userComboBox.removeAllItems();
+                for(String u : users.split(",")) {
+                    userComboBox.addItem(u);
+                }
+                if(!userTodos.containsKey(currentUser)) currentUser = userName;
+                userComboBox.setSelectedItem(currentUser);
+            });
+        }
+    }
+
+    private void updateTodoList() {
+        if(mainPanel == null) return;
+        mainPanel.removeAll();
+
+        List<String> tasks = userTodos.getOrDefault(currentUser, new ArrayList<>());
+
+        for(String task : tasks) {
+            final String t = task;
+            TodoItemPanel item = new TodoItemPanel(
+                    task,
+                    e -> send("DONE:" + t),
+                    e -> send("DEL:" + t)
+            );
+            mainPanel.add(item);
+            mainPanel.add(Box.createVerticalStrut(5));
+        }
+
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
+    }
+}

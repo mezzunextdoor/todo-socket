@@ -1,0 +1,38 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionListener;
+
+public class TodoItemPanel extends JPanel {
+    private JCheckBox checkBox;
+    private JButton btnDelete;
+
+    public TodoItemPanel(String taskText, ActionListener onCheck, ActionListener onDelete) {
+        setLayout(new BorderLayout());
+        setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+
+        checkBox = new JCheckBox(taskText);
+        btnDelete = new JButton("삭제");
+        btnDelete.setBackground(new Color(255, 182, 193));
+        btnDelete.setFocusPainted(false);
+
+        add(checkBox, BorderLayout.CENTER);
+        add(btnDelete, BorderLayout.EAST);
+
+        if (onCheck != null) checkBox.addActionListener(onCheck);
+        if (onDelete != null) btnDelete.addActionListener(onDelete);
+    }
+
+    public void setChecked(boolean checked) {
+        checkBox.setSelected(checked);
+    }
+
+    public boolean isChecked() {
+        return checkBox.isSelected();
+    }
+
+    public String getTaskText() {
+        return checkBox.getText();
+    }
+}

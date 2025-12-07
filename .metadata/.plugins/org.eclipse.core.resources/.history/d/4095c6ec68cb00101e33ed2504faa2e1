@@ -1,0 +1,191 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.io.*;
+import java.net.Socket;
+import java.util.*;
+
+public class ToDoClient extends JFrame {
+
+    private static final String SERVER_IP = "127.0.0.1";
+    private static final int SERVER_PORT = 9190;
+
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    private String userName;
+    private JPanel mainPanel;     // UI 패널
+    private JLabel userLabel;
+    private JLabel dateLabel;
+    private JComboBox<String> userCombo;
+    private JTextField dateField;
+
+    private Map<String, java.util.List<String>> todoMap = new HashMap<>();
+    private String viewingUser;
+
+    public ToDoClient(String userName) {
+        this.userName = userName;
+        this.viewingUser = userName;
+        initNetwork();
+        initUI();
+        listenServer();  // 서버 메시지 처리
+    }
+
+    private void initNetwork() {
+        try {
+            socket = new Socket(SERVER_IP, SERVER_PORT);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
+            out.println("LOGIN:" + userName);
+
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "서버 연결 실패: " + e.getMessage());
+            System.exit(0);
+        }
+    }
+
+    // ---------------- UI 구성 ----------------
+    private void initUI() {
+        setTitle("공유 To-Do List - " + userName);
+        setSize(450, 600);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        setLayout(new BorderLayout());
+
+        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        topPanel.setBackground(new Color(245, 245, 245));
+        topPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        userLabel = new JLabel("👤 " + userName);
+        userLabel.setFont(new Font("맑은 고딕", Font.BOLD, 13));
+
+        userCombo = new JComboBox<>();
+        userCombo.addActionListener(e -> {
+            viewingUser = (String) userCombo.getSelectedItem();
+            updateTodoList();
+        });
+
+        dateField = new JTextField(8);
+        dateField.setToolTipText("YYYY-MM-DD 형식");
+        JButton dateButton = new JButton("📅 날짜보기");
+        dateButton.addActionListener(e -> requestDateView());
+
+        topPanel.add(userLabel);
+        topPanel.add(userCombo);
+        topPanel.add(dateField);
+        topPanel.add(dateButton);
+
+        add(topPanel, BorderLayout.NORTH);
+
+        mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+
+        JScrollPane scrollPane = new JScrollPane(mainPanel);
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+        add(scrollPane, BorderLayout.CENTER);
+
+        JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JTextField inputField = new JTextField(20);
+        JButton addButton = new JButton("➕ 추가");
+
+        addButton.addActionListener(e -> {
+            String task = inputField.getText().trim();
+            if (!task.isEmpty()) {
+                out.println("ADD:" + viewingUser + ":" + task);
+                inputField.setText("");
+            }
+        });
+
+        bottomPanel.add(inputField);
+        bottomPanel.add(addButton);
+        add(bottomPanel, BorderLayout.SOUTH);
+
+        setVisible(true);
+    }
+
+    // ---------------- 날짜 조회 요청 ----------------
+    private void requestDateView() {
+        String date = dateField.getText().trim();
+        if (date.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "날짜를 입력하세요 (YYYY-MM-DD)");
+            return;
+        }
+        out.println("VIEW_DATE:" + viewingUser + ":" + date);
+    }
+
+    // ---------------- 서버 메시지 처리 ----------------
+    private void listenServer() {
+        new Thread(() -> {
+            try {
+                String msg;
+                while ((msg = in.readLine()) != null) {
+                    processServerMessage(msg);
+                }
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(this, "서버 연결이 끊어졌습니다.");
+                System.exit(0);
+            }
+        }).start();
+    }
+
+    private void processServerMessage(String msg) {
+        if (msg.startsWith("USER_LIST:")) {
+            String[] users = msg.substring(10).split(",");
+            SwingUtilities.invokeLater(() -> {
+                userCombo.removeAllItems();
+                for (String u : users) userCombo.addItem(u);
+            });
+
+        } else if (msg.startsWith("TODOS:")) {
+            String[] parts = msg.substring(6).split("\\|");
+            if (parts.length >= 2) {
+                String user = parts[0];
+                String[] tasks = parts[1].split("@@");
+                todoMap.put(user, Arrays.asList(tasks));
+            }
+
+            SwingUtilities.invokeLater(this::updateTodoList);
+        }
+    }
+
+    // ---------------- 화면 업데이트 ----------------
+    private void updateTodoList() {
+        if (mainPanel == null) return;
+
+        mainPanel.removeAll();
+
+        java.util.List<String> list =
+                todoMap.getOrDefault(viewingUser, new ArrayList<>());
+
+        if (list.isEmpty()) {
+            JLabel emptyMsg = new JLabel("할 일이 없습니다 😊");
+            emptyMsg.setFont(new Font("맑은 고딕", Font.PLAIN, 14));
+            emptyMsg.setForeground(new Color(130, 130, 130));
+            emptyMsg.setAlignmentX(Component.CENTER_ALIGNMENT);
+            mainPanel.add(Box.createVerticalStrut(50));
+            mainPanel.add(emptyMsg);
+        } else {
+            for (String task : list) {
+                JPanel itemPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+                itemPanel.setBackground(Color.WHITE);
+                itemPanel.setBorder(BorderFactory.createLineBorder(new Color(230, 230, 230)));
+
+                JCheckBox chk = new JCheckBox();
+                JLabel taskLabel = new JLabel(task);
+
+                itemPanel.add(chk);
+                itemPanel.add(taskLabel);
+                itemPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+                mainPanel.add(itemPanel);
+                mainPanel.add(Box.createVerticalStrut(4));
+            }
+        }
+
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
+}

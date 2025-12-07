@@ -1,0 +1,153 @@
+package client;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.*;
+import java.util.*;
+import java.time.LocalDate;
+import com.formdev.flatlaf.FlatLightLaf;
+
+public class ToDoClient extends JFrame {
+    private String username;
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    private JComboBox<String> cbDate;
+    private JPanel mainPanel;
+    private JPanel userPanel;
+    private DefaultListModel<String> userListModel;
+
+    private Map<String, java.util.List<String>> todos = new HashMap<>();
+    private String selectedUser;
+
+    public ToDoClient(String username) {
+        this.username = username;
+        setTitle("투두메이트 - " + username);
+        setSize(700, 500);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setLayout(new BorderLayout());
+        initUI();
+        connectServer();
+    }
+
+    private void initUI() {
+        JPanel topPanel = new JPanel(new FlowLayout());
+        topPanel.setBackground(new Color(255, 243, 230));
+
+        cbDate = new JComboBox<>();
+        cbDate.addItem(LocalDate.now().toString());
+        topPanel.add(cbDate);
+
+        add(topPanel, BorderLayout.NORTH);
+
+        // 좌측 사용자 목록
+        userPanel = new JPanel(new BorderLayout());
+        userPanel.setBackground(new Color(255, 243, 230));
+        userListModel = new DefaultListModel<>();
+        JList<String> userList = new JList<>(userListModel);
+        userList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        userList.addListSelectionListener(e -> {
+            if(!e.getValueIsAdjusting()) {
+                selectedUser = userList.getSelectedValue();
+                updateTodoList();
+            }
+        });
+        userPanel.add(new JScrollPane(userList), BorderLayout.CENTER);
+        add(userPanel, BorderLayout.WEST);
+
+        // 중앙 할일 목록
+        mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+        mainPanel.setBackground(new Color(255, 243, 230));
+        add(new JScrollPane(mainPanel), BorderLayout.CENTER);
+
+        // 하단 입력창
+        JPanel inputPanel = new JPanel(new FlowLayout());
+        inputPanel.setBackground(new Color(255, 243, 230));
+        JTextField tfTask = new JTextField(25);
+        JButton btnAdd = new JButton("추가");
+        btnAdd.addActionListener(e -> {
+            String task = tfTask.getText().trim();
+            if(!task.isEmpty()) {
+                send("ADD:" + task);
+                tfTask.setText("");
+            }
+        });
+        inputPanel.add(tfTask);
+        inputPanel.add(btnAdd);
+        add(inputPanel, BorderLayout.SOUTH);
+    }
+
+    private void connectServer() {
+        try {
+            socket = new Socket("localhost", 9190);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
+            send("USER:" + username);
+            new Thread(this::listenServer).start();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void listenServer() {
+        try {
+            String msg;
+            while((msg = in.readLine()) != null) {
+                final String message = msg;
+                if(message.startsWith("USER_LIST:")) {
+                    SwingUtilities.invokeLater(() -> updateUserList(message.substring(10).split(",")));
+                } else if(message.startsWith("LIST_BY_DATE:")) {
+                    SwingUtilities.invokeLater(() -> {
+                        todos.put(selectedUser != null ? selectedUser : username,
+                                new ArrayList<>(Arrays.asList(message.substring(13).split(","))));
+                        updateTodoList();
+                    });
+                }
+            }
+        } catch(IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void updateUserList(String[] users) {
+        userListModel.clear();
+        for(String u : users) userListModel.addElement(u);
+        if(selectedUser == null && users.length > 0) selectedUser = users[0];
+    }
+
+    private void updateTodoList() {
+        mainPanel.removeAll();
+        java.util.List<String> list = todos.getOrDefault(selectedUser, new ArrayList<>());
+        for(String task : list) {
+            JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+            panel.setBackground(new Color(255, 243, 230));
+            JCheckBox check = new JCheckBox(task);
+            JButton delBtn = new JButton("삭제");
+            delBtn.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    send("DEL:" + task.replace("[x]", "[ ]").replace("[ ]",""));
+                }
+            });
+            panel.add(check);
+            panel.add(delBtn);
+            mainPanel.add(panel);
+        }
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
+
+    private void send(String msg) {
+        if(out != null) out.println(msg);
+    }
+
+    public static void main(String[] args) {
+        try { UIManager.setLookAndFeel(new FlatLightLaf()); } catch(Exception ignored) {}
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
+    }
+}

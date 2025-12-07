@@ -1,0 +1,200 @@
+package client;
+
+import com.formdev.flatlaf.FlatLightLaf;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.net.Socket;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+public class ToDoClient extends JFrame {
+
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+
+    private String userName;
+    private String viewingUser;
+
+    private JPanel mainPanel;           // 할 일 목록 표시 영역
+    private JPanel userPanel;           // 사용자 목록 표시 영역
+    private JLabel dateLabel;           // 선택된 날짜 표시
+    private JTextField inputField;      // 할일 입력창
+    private JButton addButton;          // 추가 버튼
+    private JButton calendarButton;     // 달력 버튼
+
+    private Map<String, List<String>> todoMap = new HashMap<>();
+    private boolean uiReady = false; // UI 준비 완료 여부
+
+    public ToDoClient(String userName, String serverIP, int serverPort) {
+        this.userName = userName;
+        this.viewingUser = userName;
+
+        try {
+            socket = new Socket(serverIP, serverPort);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
+            out.println("JOIN:" + userName);
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "서버 연결 실패");
+            return;
+        }
+
+        initUI();
+        startServerListener();
+    }
+
+    private void initUI() {
+        try { UIManager.setLookAndFeel(new FlatLightLaf()); } catch (Exception ignored) {}
+
+        setTitle("ToDoMate - " + userName);
+        setSize(500, 700);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLayout(new BorderLayout());
+
+        JPanel topPanel = new JPanel(new BorderLayout());
+        topPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
+        topPanel.setBackground(new Color(240, 248, 255));
+
+        dateLabel = new JLabel(new SimpleDateFormat("yyyy-MM-dd").format(new Date()));
+        dateLabel.setFont(new Font("맑은 고딕", Font.BOLD, 16));
+        dateLabel.setHorizontalAlignment(SwingConstants.CENTER);
+
+        calendarButton = new JButton("📅");
+        calendarButton.setPreferredSize(new Dimension(50, 30));
+        calendarButton.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                CalendarPopup cp = new CalendarPopup(ToDoClient.this, dateLabel);
+                cp.setVisible(true);
+            }
+        });
+
+        topPanel.add(dateLabel, BorderLayout.CENTER);
+        topPanel.add(calendarButton, BorderLayout.EAST);
+        add(topPanel, BorderLayout.NORTH);
+
+        userPanel = new JPanel();
+        userPanel.setLayout(new GridLayout(1, 1));
+        userPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
+        userPanel.setBackground(new Color(255, 255, 255));
+        add(userPanel, BorderLayout.WEST);
+
+        mainPanel = new JPanel();
+        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
+        JScrollPane scrollPane = new JScrollPane(mainPanel);
+        scrollPane.setBorder(new EmptyBorder(10, 10, 10, 10));
+        add(scrollPane, BorderLayout.CENTER);
+
+        JPanel bottomPanel = new JPanel(new BorderLayout());
+        inputField = new JTextField();
+        addButton = new JButton("추가");
+
+        addButton.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                String task = inputField.getText().trim();
+                if (!task.isEmpty()) {
+                    out.println("ADD:" + userName + ":" + task);
+                    inputField.setText("");
+                }
+            }
+        });
+
+        bottomPanel.add(inputField, BorderLayout.CENTER);
+        bottomPanel.add(addButton, BorderLayout.EAST);
+        add(bottomPanel, BorderLayout.SOUTH);
+
+        uiReady = true;
+    }
+
+    private void startServerListener() {
+        Thread th = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String msg;
+                try {
+                    while ((msg = in.readLine()) != null) {
+                        processServerMessage(msg);
+                    }
+                } catch (IOException e) {
+                    e.printStackTrace();
+                }
+            }
+        });
+        th.start();
+    }
+
+    private void processServerMessage(String msg) {
+        if (!uiReady) return;
+
+        if (msg.startsWith("USER_LIST:")) {
+            String[] users = msg.substring(10).split(",");
+            SwingUtilities.invokeLater(new Runnable() {
+                @Override
+                public void run() {
+                    updateUserList(users);
+                }
+            });
+        } else if (msg.startsWith("TODO_LIST:")) {
+            String[] arr = msg.substring(10).split(":", 2);
+            String targetUser = arr[0];
+            String[] tasks = arr[1].split("\\|");
+
+            todoMap.put(targetUser, Arrays.asList(tasks));
+            SwingUtilities.invokeLater(new Runnable() {
+                @Override
+                public void run() {
+                    updateTodoList();
+                }
+            });
+        }
+    }
+
+    private void updateUserList(String[] users) {
+        userPanel.removeAll();
+        userPanel.setLayout(new GridLayout(users.length, 1));
+
+        for (int i = 0; i < users.length; i++) {
+            String u = users[i];
+            JButton userBtn = new JButton(u);
+            userBtn.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    viewingUser = u;
+                    out.println("REQUEST_TODO:" + u);
+                }
+            });
+            userPanel.add(userBtn);
+        }
+
+        userPanel.revalidate();
+        userPanel.repaint();
+    }
+
+    private void updateTodoList() {
+        if (mainPanel == null) return;
+
+        mainPanel.removeAll();
+
+        List<String> tasks = todoMap.getOrDefault(viewingUser, new ArrayList<String>());
+
+        for (int i = 0; i < tasks.size(); i++) {
+            TodoItemPanel item = new TodoItemPanel(tasks.get(i), viewingUser.equals(userName), this, out, userName);
+            mainPanel.add(item);
+            mainPanel.add(Box.createVerticalStrut(5));
+        }
+
+        mainPanel.revalidate();
+        mainPanel.repaint();
+    }
+
+    public static void main(String[] args) {
+        new ToDoClient("user1", "localhost", 9190).setVisible(true);
+    }
+}
